@@ -20,6 +20,10 @@ class User extends Authenticatable
 
     public const ROLE_STAF = 'staf';
 
+    public const ROLE_WAKA_KESISWAAN = 'waka_kesiswaan';
+
+    public const ROLE_WAKA_KURIKULUM = 'waka_kurikulum';
+
     /**
      * @var list<string>
      */
@@ -111,6 +115,16 @@ class User extends Authenticatable
         return $this->role === self::ROLE_STAF;
     }
 
+    public function isPengaju(): bool
+    {
+        return in_array($this->role, [
+            self::ROLE_STAF,
+            self::ROLE_PIMPINAN,
+            self::ROLE_WAKA_KESISWAAN,
+            self::ROLE_WAKA_KURIKULUM,
+        ], true);
+    }
+
     public function hasRole(string ...$roles): bool
     {
         return in_array($this->role, $roles, true);
@@ -121,6 +135,8 @@ class User extends Authenticatable
         return match ($this->role) {
             self::ROLE_ADMIN => 'Administrator',
             self::ROLE_PIMPINAN => 'Pimpinan',
+            self::ROLE_WAKA_KESISWAAN => 'Waka Kesiswaan',
+            self::ROLE_WAKA_KURIKULUM => 'Waka Kurikulum',
             default => 'Staf',
         };
     }

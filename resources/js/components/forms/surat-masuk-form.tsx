@@ -17,7 +17,6 @@ export interface SuratMasukFormData {
     isi: string;
     klasifikasi_id: string;
     sifat: string;
-    status: string;
     lampiran: File | null;
 }
 
@@ -37,12 +36,6 @@ const sifatOptions = [
     { value: 'segera', label: 'Segera' },
 ];
 
-const statusOptions = [
-    { value: 'diterima', label: 'Diterima' },
-    { value: 'diproses', label: 'Diproses' },
-    { value: 'selesai', label: 'Selesai' },
-];
-
 export function SuratMasukForm({
     klasifikasi,
     initial,
@@ -60,7 +53,6 @@ export function SuratMasukForm({
         isi: initial?.isi ?? '',
         klasifikasi_id: initial?.klasifikasi_id ?? '',
         sifat: initial?.sifat ?? 'biasa',
-        status: initial?.status ?? 'diterima',
         lampiran: null,
     });
 
@@ -144,15 +136,6 @@ export function SuratMasukForm({
                             onChange={(value) => setData('sifat', value)}
                             placeholder="Pilih sifat"
                             options={sifatOptions}
-                        />
-                    </FormField>
-
-                    <FormField label="Status" error={errorMessage(errors.status)}>
-                        <FormSelect
-                            value={data.status}
-                            onChange={(value) => setData('status', value)}
-                            placeholder="Pilih status"
-                            options={statusOptions}
                         />
                     </FormField>
 

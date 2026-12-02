@@ -30,7 +30,12 @@ class UserController extends Controller
                 ->where(function ($query) use ($request, $isFoundationAdmin, $unitIds) {
                     $query->where(fn ($unitUsers) => $unitUsers
                         ->where('unit_id', $request->user()->unit_id)
-                        ->whereIn('role', [User::ROLE_PIMPINAN, User::ROLE_STAF]));
+                        ->whereIn('role', [
+                            User::ROLE_PIMPINAN,
+                            User::ROLE_STAF,
+                            User::ROLE_WAKA_KESISWAAN,
+                            User::ROLE_WAKA_KURIKULUM,
+                        ]));
 
                     if ($isFoundationAdmin) {
                         $query->orWhere(fn ($unitAdmins) => $unitAdmins
@@ -77,8 +82,8 @@ class UserController extends Controller
         $foundation = OrganizationalUnit::query()->where('slug', 'yayasan')->firstOrFail();
         $isFoundationAdmin = $request->user()->isAdmin() && $request->user()->unit_id === $foundation->id;
         $allowedRoles = $isFoundationAdmin
-            ? [User::ROLE_ADMIN, User::ROLE_PIMPINAN, User::ROLE_STAF]
-            : [User::ROLE_PIMPINAN, User::ROLE_STAF];
+            ? [User::ROLE_ADMIN, User::ROLE_PIMPINAN, User::ROLE_STAF, User::ROLE_WAKA_KESISWAAN, User::ROLE_WAKA_KURIKULUM]
+            : [User::ROLE_PIMPINAN, User::ROLE_STAF, User::ROLE_WAKA_KESISWAAN, User::ROLE_WAKA_KURIKULUM];
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -118,7 +123,12 @@ class UserController extends Controller
         $isUnitAdmin = $user->role === User::ROLE_ADMIN
             && (int) $user->organizationalUnit?->parent_id === $foundation->id;
         $isOwnUnitStaff = $user->unit_id === $request->user()->unit_id
-            && in_array($user->role, [User::ROLE_PIMPINAN, User::ROLE_STAF], true);
+            && in_array($user->role, [
+                User::ROLE_PIMPINAN,
+                User::ROLE_STAF,
+                User::ROLE_WAKA_KESISWAAN,
+                User::ROLE_WAKA_KURIKULUM,
+            ], true);
 
         abort_unless(($isFoundationAdmin && $isUnitAdmin) || $isOwnUnitStaff, 404);
 
@@ -130,7 +140,12 @@ class UserController extends Controller
         ];
         $rules['role'] = $isUnitAdmin
             ? ['prohibited']
-            : ['required', Rule::in([User::ROLE_PIMPINAN, User::ROLE_STAF])];
+            : ['required', Rule::in([
+                User::ROLE_PIMPINAN,
+                User::ROLE_STAF,
+                User::ROLE_WAKA_KESISWAAN,
+                User::ROLE_WAKA_KURIKULUM,
+            ])];
 
         $data = $request->validate($rules);
 
@@ -148,7 +163,12 @@ class UserController extends Controller
         abort_unless($user->unit_id === $request->user()->unit_id, 404);
 
         abort_if($user->id === $request->user()->id, 422, 'Anda tidak dapat menghapus akun sendiri.');
-        abort_unless(in_array($user->role, [User::ROLE_PIMPINAN, User::ROLE_STAF], true), 404);
+        abort_unless(in_array($user->role, [
+            User::ROLE_PIMPINAN,
+            User::ROLE_STAF,
+            User::ROLE_WAKA_KESISWAAN,
+            User::ROLE_WAKA_KURIKULUM,
+        ], true), 404);
 
         $user->delete();
 

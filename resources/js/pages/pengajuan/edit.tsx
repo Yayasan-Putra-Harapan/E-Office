@@ -12,15 +12,28 @@ interface PengajuanEditProps {
         lampiran: { url: string; nama: string } | null;
     };
     klasifikasi: KlasifikasiOption[];
+    jenisDokumen: { value: string; label: string }[];
+    unitTujuan: { id: number; name: string }[];
+    requiresUnitTujuan: boolean;
 }
 
-export default function PengajuanEdit({ pengajuan, klasifikasi }: PengajuanEditProps) {
+export default function PengajuanEdit({
+    pengajuan,
+    klasifikasi,
+    jenisDokumen,
+    unitTujuan,
+    requiresUnitTujuan,
+}: PengajuanEditProps) {
+    const title = requiresUnitTujuan
+        ? pengajuan.jenis_dokumen === 'sk' ? 'Edit SK' : 'Edit Kontrak Guru'
+        : 'Edit Pengajuan';
+
     return (
-        <AppShell title="Edit Pengajuan">
-            <Head title="Edit Pengajuan" />
+        <AppShell title={title}>
+            <Head title={title} />
 
             <PageHeader
-                title="Edit Pengajuan Dokumen"
+                title={title}
                 description={`Perbarui pengajuan ${pengajuan.nomor_pengajuan}.`}
             >
                 <Button asChild variant="outline" size="sm">
@@ -30,11 +43,14 @@ export default function PengajuanEdit({ pengajuan, klasifikasi }: PengajuanEditP
 
             <PengajuanForm
                 klasifikasi={klasifikasi}
+                jenisDokumen={jenisDokumen}
+                unitTujuan={unitTujuan}
+                requiresUnitTujuan={requiresUnitTujuan}
                 initial={pengajuan}
                 existingLampiran={pengajuan.lampiran}
                 submitUrl={`/pengajuan/${pengajuan.id}`}
                 method="put"
-                submitLabel="Simpan Perubahan"
+                submitLabel="Ajukan Dokumen"
             />
         </AppShell>
     );

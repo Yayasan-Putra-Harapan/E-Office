@@ -4,9 +4,11 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganizationalUnit;
 use App\Models\Concerns\CanBeArchived;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class SuratKeluar extends Model
 {
@@ -27,12 +29,18 @@ class SuratKeluar extends Model
         'klasifikasi_id',
         'sifat',
         'status',
+        'jenis_dokumen',
         'penandatangan_nama',
         'penandatangan_jabatan',
         'tembusan',
         'lampiran',
         'user_id',
         'unit_id',
+        'tujuan_unit_id',
+        'penerima_karyawan_id',
+        'penerima_nama',
+        'penerima_nip',
+        'penerima_role',
         'archived_at',
     ];
 
@@ -55,9 +63,43 @@ class SuratKeluar extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function tujuanUnit(): BelongsTo
+    {
+        return $this->belongsTo(OrganizationalUnit::class, 'tujuan_unit_id');
+    }
+
+    public function suratMasukTujuan(): HasOne
+    {
+        return $this->hasOne(SuratMasuk::class, 'surat_keluar_id');
+    }
+
     public function pengajuan(): HasOne
     {
-        return $this->hasOne(PengajuanSurat::class, 'surat_keluar_id');
+        return $this->hasOne(PengajuanSurat::class, 'surat_keluar_id')
+            ->withoutGlobalScope('organizational_unit');
+    }
+
+    public function workflowHistory(): MorphMany
+    {
+        return $this->morphMany(DocumentWorkflowHistory::class, 'document')->latest();
+    }
+
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        $user = auth()->user();
+
+        if (
+            $user
+            && $user->hasRole(User::ROLE_ADMIN, User::ROLE_PIMPINAN)
+            && (int) $user->unit_id === OrganizationalUnit::foundationId()
+        ) {
+            $query = $this->newQueryWithoutScopes()
+                ->where(fn (Builder $builder) => $builder
+                    ->where('unit_id', $user->unit_id)
+                    ->orWhereIn('jenis_dokumen', ['sk', 'kontrak_guru']));
+        }
+
+        return parent::resolveRouteBindingQuery($query, $value, $field);
     }
 
     public function statusLabel(): string

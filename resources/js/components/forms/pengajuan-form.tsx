@@ -1,5 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { Loader2 } from 'lucide-react';
+import { useRef } from 'react';
 import { FormField, FormSelect } from '@/components/form-field';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
@@ -10,21 +11,27 @@ import type { KlasifikasiOption } from '@/types';
 
 export interface PengajuanFormData {
     tujuan: string;
+    tujuan_unit_id: string | null;
     perihal: string;
     isi: string;
     klasifikasi_id: string;
     sifat: string;
+    jenis_dokumen: string;
     catatan_pengaju: string;
     lampiran: File | null;
+    status?: string;
 }
 
 interface PengajuanFormProps {
     klasifikasi: KlasifikasiOption[];
+    jenisDokumen: { value: string; label: string }[];
+    unitTujuan: { id: number; name: string }[];
     initial?: Partial<PengajuanFormData>;
     existingLampiran?: { url: string; nama: string } | null;
     submitUrl: string;
     method: 'post' | 'put';
     submitLabel: string;
+    requiresUnitTujuan?: boolean;
 }
 
 const sifatOptions = [
@@ -35,18 +42,26 @@ const sifatOptions = [
 
 export function PengajuanForm({
     klasifikasi,
+    jenisDokumen,
+    unitTujuan,
     initial,
     existingLampiran,
     submitUrl,
     method,
     submitLabel,
+    requiresUnitTujuan = false,
 }: PengajuanFormProps) {
+    const action = useRef<'draft' | 'ajukan'>('ajukan');
     const { data, setData, post, transform, processing, errors } = useForm<PengajuanFormData>({
         tujuan: initial?.tujuan ?? '',
+        tujuan_unit_id: initial?.tujuan_unit_id
+            ? String(initial.tujuan_unit_id)
+            : requiresUnitTujuan ? '' : 'external',
         perihal: initial?.perihal ?? '',
         isi: initial?.isi ?? '',
         klasifikasi_id: initial?.klasifikasi_id ?? '',
         sifat: initial?.sifat ?? 'biasa',
+        jenis_dokumen: initial?.jenis_dokumen ?? 'surat',
         catatan_pengaju: initial?.catatan_pengaju ?? '',
         lampiran: null,
     });
@@ -54,12 +69,21 @@ export function PengajuanForm({
     function submit(event: React.FormEvent) {
         event.preventDefault();
 
+        const transformData = (formData: PengajuanFormData) => ({
+            ...formData,
+            action: action.current,
+            tujuan_unit_id: formData.tujuan_unit_id === 'external' || formData.tujuan_unit_id === ''
+                ? null
+                : formData.tujuan_unit_id,
+        });
+
         const options = { forceFormData: true as const };
 
         if (method === 'post') {
+            transform(transformData);
             post(submitUrl, options);
         } else {
-            transform((formData) => ({ ...formData, _method: 'put' }));
+            transform((formData) => ({ ...transformData(formData), _method: 'put' }));
             post(submitUrl, options);
         }
     }
@@ -70,18 +94,55 @@ export function PengajuanForm({
                 <CardHeader>
                     <CardTitle>Data Pengajuan Dokumen</CardTitle>
                     <CardDescription>
-                        Jelaskan dokumen yang dibutuhkan. Admin akan membuat surat resminya dan pimpinan akan memeriksa.
+                        {requiresUnitTujuan
+                            ? 'Pilih unit penerima. Admin Yayasan akan memilih karyawan dan membuat dokumen untuk diperiksa Pimpinan Yayasan.'
+                            : 'Jelaskan dokumen yang dibutuhkan. Admin akan membuat surat resminya dan pimpinan akan memeriksa.'}
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4 sm:grid-cols-2">
-                    <FormField label="Tujuan / Penerima" htmlFor="tujuan" required error={errorMessage(errors.tujuan)}>
-                        <Input
-                            id="tujuan"
-                            value={data.tujuan}
-                            onChange={(event) => setData('tujuan', event.target.value)}
-                            placeholder="cth. Dinas Kesehatan"
+                    {!requiresUnitTujuan && (
+                        <FormField label="Tujuan / Penerima" htmlFor="tujuan" required error={errorMessage(errors.tujuan)}>
+                            <Input
+                                id="tujuan"
+                                value={data.tujuan}
+                                onChange={(event) => setData('tujuan', event.target.value)}
+                                placeholder="cth. Dinas Kesehatan"
+                            />
+                        </FormField>
+                    )}
+
+                    <FormField
+                        label="Unit Tujuan"
+                        error={errorMessage(errors.tujuan_unit_id)}
+                        hint={requiresUnitTujuan
+                            ? 'Dokumen akan diteruskan ke Admin unit ini setelah disetujui Pimpinan Yayasan.'
+                            : 'Pengajuan tetap diteruskan ke Admin unit Anda. Jika suratnya untuk unit lain, pilih tujuan internal di sini.'}
+                    >
+                        <FormSelect
+                            value={data.tujuan_unit_id ?? 'external'}
+                            onChange={(value) => setData('tujuan_unit_id', value)}
+                            placeholder="Pilih unit tujuan"
+                            options={[
+                                ...(!requiresUnitTujuan ? [{ value: 'external', label: 'Instansi luar / tidak ada' }] : []),
+                                ...unitTujuan.map((unit) => ({ value: String(unit.id), label: unit.name })),
+                            ]}
                         />
                     </FormField>
+
+                    {jenisDokumen.length > 1 && (
+                        <FormField
+                            label="Jenis Dokumen"
+                            error={errorMessage(errors.jenis_dokumen)}
+                            hint="Pengajuan jenis ini diproses melalui modul dan alur masing-masing."
+                        >
+                            <FormSelect
+                                value={data.jenis_dokumen}
+                                onChange={(value) => setData('jenis_dokumen', value)}
+                                placeholder="Pilih jenis dokumen"
+                                options={jenisDokumen}
+                            />
+                        </FormField>
+                    )}
 
                     <FormField label="Klasifikasi" required error={errorMessage(errors.klasifikasi_id)}>
                         <FormSelect
@@ -176,9 +237,15 @@ export function PengajuanForm({
                 <Button type="button" variant="outline" onClick={() => window.history.back()}>
                     Batal
                 </Button>
-                <Button type="submit" disabled={processing}>
+                {initial?.status !== 'revisi' && (
+                    <Button type="submit" variant="outline" disabled={processing} onClick={() => { action.current = 'draft'; }}>
+                        {processing && <Loader2 className="animate-spin" />}
+                        Simpan Draft
+                    </Button>
+                )}
+                <Button type="submit" disabled={processing} onClick={() => { action.current = 'ajukan'; }}>
                     {processing && <Loader2 className="animate-spin" />}
-                    {submitLabel}
+                    {initial?.status === 'revisi' ? 'Ajukan Revisi' : submitLabel}
                 </Button>
             </div>
         </form>

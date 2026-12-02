@@ -114,6 +114,16 @@ class RoleAccessTest extends TestCase
             ->assertRedirect();
 
         $this->assertSame('Undangan Rapat Revisi', $suratKeluar->refresh()->perihal);
+        $this->assertNull($suratKeluar->archived_at);
+        $this->assertSame('draft', $suratKeluar->status);
+
+        $this->actingAs($admin)->post("/surat-keluar/{$suratKeluar->id}/ajukan")->assertRedirect();
+        $this->actingAs($pimpinan)->post("/pengajuan/{$suratKeluar->pengajuan->id}/periksa", [
+            'keputusan' => 'setujui',
+        ])->assertRedirect();
+        $this->actingAs($admin)->post("/pengajuan/{$suratKeluar->pengajuan->id}/selesai")->assertRedirect();
+
+        $suratKeluar->refresh();
         $this->assertNotNull($suratKeluar->archived_at);
         $this->assertSame('dikirim', $suratKeluar->status);
 
@@ -135,7 +145,8 @@ class RoleAccessTest extends TestCase
             ->assertRedirect();
         $this->assertNull($suratKeluar->refresh()->archived_at);
 
-        $this->actingAs($admin)->delete("/surat-keluar/{$suratKeluar->id}")->assertRedirect();
+        $this->actingAs($admin)->delete("/surat-keluar/{$suratKeluar->id}")->assertStatus(422);
+        $this->assertModelExists($suratKeluar);
         $this->actingAs($admin)->delete("/surat-masuk/{$suratMasuk->id}")->assertRedirect();
     }
 

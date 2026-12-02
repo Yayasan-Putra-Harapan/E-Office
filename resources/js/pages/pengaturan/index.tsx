@@ -16,8 +16,6 @@ interface PengaturanData {
     email: string;
     website: string;
     kota: string;
-    nama_pimpinan: string;
-    jabatan_pimpinan: string;
     nip_pimpinan: string;
     logo: { url: string; nama: string } | null;
 }
@@ -34,8 +32,6 @@ export default function PengaturanIndex({ pengaturan }: PengaturanIndexProps) {
         email: pengaturan.email ?? '',
         website: pengaturan.website ?? '',
         kota: pengaturan.kota ?? '',
-        nama_pimpinan: pengaturan.nama_pimpinan ?? '',
-        jabatan_pimpinan: pengaturan.jabatan_pimpinan ?? '',
         nip_pimpinan: pengaturan.nip_pimpinan ?? '',
         logo: null as File | null,
     });
@@ -160,32 +156,11 @@ export default function PengaturanIndex({ pengaturan }: PengaturanIndexProps) {
                 <Card>
                     <CardHeader>
                         <CardTitle>Penandatangan</CardTitle>
-                        <CardDescription>Data ini otomatis dipakai pada bagian tanda tangan surat.</CardDescription>
+                        <CardDescription>
+                            Nama dan jabatan mengikuti akun Pimpinan unit. NIP diatur satu kali dan otomatis dicetak pada surat.
+                        </CardDescription>
                     </CardHeader>
                     <CardContent className="grid gap-4 sm:grid-cols-2">
-                        <FormField
-                            label="Nama Penandatangan"
-                            htmlFor="nama_pimpinan"
-                            required
-                            error={errorMessage(errors.nama_pimpinan)}
-                        >
-                            <Input
-                                id="nama_pimpinan"
-                                value={data.nama_pimpinan}
-                                onChange={(event) => setData('nama_pimpinan', event.target.value)}
-                                placeholder="Nama lengkap pimpinan"
-                            />
-                        </FormField>
-
-                        <FormField label="Jabatan" htmlFor="jabatan_pimpinan" error={errorMessage(errors.jabatan_pimpinan)}>
-                            <Input
-                                id="jabatan_pimpinan"
-                                value={data.jabatan_pimpinan}
-                                onChange={(event) => setData('jabatan_pimpinan', event.target.value)}
-                                placeholder="cth. Kepala Kantor"
-                            />
-                        </FormField>
-
                         <FormField label="NIP" htmlFor="nip_pimpinan" error={errorMessage(errors.nip_pimpinan)}>
                             <Input
                                 id="nip_pimpinan"

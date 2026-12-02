@@ -37,6 +37,8 @@ class SuratKeluarTemplateTest extends TestCase
     public function test_admin_dapat_menyusun_surat_dengan_template_dan_mencetaknya(): void
     {
         $admin = $this->makeUser(User::ROLE_ADMIN, 'admin@test.local');
+        $pimpinan = $this->makeUser(User::ROLE_PIMPINAN, 'pimpinan@test.local');
+        $pimpinan->update(['name' => 'Kepala Kantor', 'jabatan' => 'Kepala Kantor']);
         $klasifikasi = $this->makeKlasifikasi();
 
         $this->actingAs($admin)->post('/surat-keluar', [
@@ -113,6 +115,42 @@ class SuratKeluarTemplateTest extends TestCase
             ->assertSee('Jl. Merdeka No. 1')
             ->assertSee('Dr. Pimpinan')
             ->assertSee('198001012005011001');
+    }
+
+    public function test_penandatangan_diambil_dari_pimpinan_unit_dan_request_tidak_dapat_mengubahnya(): void
+    {
+        $admin = $this->makeUser(User::ROLE_ADMIN, 'admin@test.local');
+        $pimpinan = $this->makeUser(User::ROLE_PIMPINAN, 'pimpinan@test.local');
+        $pimpinan->update(['name' => 'Kepala SD', 'jabatan' => 'Kepala Sekolah']);
+        $klasifikasi = $this->makeKlasifikasi();
+
+        $this->actingAs($admin);
+        Pengaturan::current()->update([
+            'nama_pimpinan' => 'Nama Lama',
+            'jabatan_pimpinan' => 'Jabatan Lama',
+            'nip_pimpinan' => '123456789',
+        ]);
+
+        $this->post('/surat-keluar', [
+            'tanggal_surat' => now()->toDateString(),
+            'tujuan' => 'Dinas Pendidikan',
+            'perihal' => 'Pemberitahuan',
+            'isi' => 'Isi surat.',
+            'klasifikasi_id' => $klasifikasi->id,
+            'sifat' => 'biasa',
+            'penandatangan_nama' => 'Nama Palsu',
+            'penandatangan_jabatan' => 'Jabatan Palsu',
+        ])->assertRedirect();
+
+        $surat = SuratKeluar::firstOrFail();
+        $this->assertSame('Kepala SD', $surat->penandatangan_nama);
+        $this->assertSame('Kepala Sekolah', $surat->penandatangan_jabatan);
+
+        $this->actingAs($admin)
+            ->get("/surat-keluar/{$surat->id}/cetak")
+            ->assertOk()
+            ->assertSee('Kepala SD')
+            ->assertSee('123456789');
     }
 
     public function test_staf_tidak_dapat_mengubah_pengaturan_instansi(): void

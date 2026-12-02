@@ -1,9 +1,8 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { Archive, ClipboardList, FilePlus2, FileSignature, Inbox, Plus, Send } from 'lucide-react';
+import { Archive, Building2, ClipboardList, FilePlus2, FileSignature, Inbox, Plus, Send } from 'lucide-react';
 import { AppShell } from '@/components/app-shell';
 import { BarChart } from '@/components/bar-chart';
 import { EmptyState } from '@/components/empty-state';
-import { PageHeader } from '@/components/page-header';
 import { SifatBadge, StatusBadge } from '@/components/status-badge';
 import { StatCard } from '@/components/stat-card';
 import { Button } from '@/components/ui/button';
@@ -71,55 +70,86 @@ export default function Dashboard({
     const statusTotal = Object.values(statusMasuk).reduce((total, value) => total + value, 0) || 1;
     const isAdmin = role === 'admin';
     const isPimpinan = role === 'pimpinan';
+    const isWaka = role === 'waka_kesiswaan' || role === 'waka_kurikulum';
 
     const tindakanLabel =
         role === 'admin'
             ? 'Pengajuan menunggu dibuat/diproses'
             : role === 'pimpinan'
               ? 'Dokumen menunggu pemeriksaan Anda'
+              : isWaka
+                ? 'Dokumen kategori Anda menunggu pemeriksaan'
               : 'Pengajuan Anda yang perlu revisi';
 
     return (
         <AppShell title="Dashboard">
             <Head title="Dashboard" />
 
-            <PageHeader
-                title="Dashboard"
-                description={`Selamat datang${user ? `, ${user.name}` : ''} — ringkasan aktivitas surat menyurat.`}
-            >
-                {isAdmin && (
-                    <Button asChild variant="outline">
-                        <Link href="/surat-masuk/create">
-                            <Plus />
-                            Catat Surat Masuk
-                        </Link>
-                    </Button>
-                )}
-                {isAdmin && (
-                    <Button asChild variant="outline">
-                        <Link href="/surat-keluar/create">
-                            <Send />
-                            Buat Surat Keluar
-                        </Link>
-                    </Button>
-                )}
-                {isPimpinan && (
-                    <Button asChild variant="outline">
-                        <Link href="/pengajuan?tab=periksa">
-                            <ClipboardList />
-                            Periksa Pengajuan
-                        </Link>
-                    </Button>
-                )}
-                <Button asChild>
-                    <Link href="/pengajuan/create">
-                        <FilePlus2 />
-                        Ajukan Dokumen
-                    </Link>
-                </Button>
-            </PageHeader>
+            <section className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950 p-5 text-white shadow-xl shadow-slate-900/10 sm:p-8">
+                <div aria-hidden="true" className="pointer-events-none absolute -top-24 right-8 size-72 rounded-full bg-cyan-400/15 blur-3xl" />
+                <div aria-hidden="true" className="pointer-events-none absolute -right-20 bottom-0 size-56 rounded-full bg-blue-400/10 blur-3xl" />
+                <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap gap-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-cyan-50">
+                                <Building2 className="size-3.5" />
+                                {user?.unit_name ?? 'Administrasi Surat'}
+                            </span>
+                            {user?.role_label && (
+                                <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-white/80">
+                                    {user.role_label}
+                                </span>
+                            )}
+                        </div>
+                        <div className="space-y-2">
+                            <p className="text-xs font-semibold tracking-[0.18em] text-cyan-200 uppercase">
+                                Ruang administrasi digital
+                            </p>
+                            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                                Selamat datang, {user?.name ?? 'Pengguna'}
+                            </h2>
+                            <p className="max-w-2xl text-sm leading-6 text-slate-200/80">
+                                Pantau pengajuan, kelola surat, dan lihat pekerjaan yang perlu ditindaklanjuti dalam satu tempat.
+                            </p>
+                        </div>
+                    </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    <div className="relative flex flex-wrap gap-2 lg:max-w-xl lg:justify-end">
+                        {isAdmin && (
+                            <>
+                                <Button asChild variant="outline" size="lg" className="h-10 border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
+                                    <Link href="/surat-masuk/create">
+                                        <Plus />
+                                        Catat Surat Masuk
+                                    </Link>
+                                </Button>
+                                <Button asChild variant="outline" size="lg" className="h-10 border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
+                                    <Link href="/surat-keluar/create">
+                                        <Send />
+                                        Buat Surat Keluar
+                                    </Link>
+                                </Button>
+                            </>
+                        )}
+                        {(isPimpinan || isWaka) && (
+                            <Button asChild variant="outline" size="lg" className="h-10 border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
+                                <Link href="/pengajuan?tab=periksa">
+                                    <ClipboardList />
+                                    Periksa Dokumen
+                                </Link>
+                            </Button>
+                        )}
+                        <Button asChild size="lg" className="h-10 bg-white text-slate-950 hover:bg-cyan-50">
+                            <Link href="/pengajuan/create">
+                                <FilePlus2 />
+                                Ajukan Dokumen
+                            </Link>
+                        </Button>
+                    </div>
+                </div>
+            </section>
+
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
                 <StatCard
                     title="Pengajuan Aktif Saya"
                     value={stats.pengajuan_saya}

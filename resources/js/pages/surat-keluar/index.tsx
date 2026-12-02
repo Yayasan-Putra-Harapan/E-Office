@@ -165,7 +165,10 @@ export default function SuratKeluarIndex({ surat, filters, klasifikasi, statusCo
                                                 <p className="truncate">{row.perihal}</p>
                                             </TableCell>
                                             <TableCell className="hidden max-w-40 truncate md:table-cell">
-                                                {row.tujuan}
+                                                <p>{row.tujuan}</p>
+                                                {row.tujuan_unit && (
+                                                    <p className="text-xs text-muted-foreground">Unit {row.tujuan_unit}</p>
+                                                )}
                                             </TableCell>
                                             <TableCell className="hidden md:table-cell">{row.klasifikasi}</TableCell>
                                             <TableCell className="hidden whitespace-nowrap lg:table-cell">
@@ -202,7 +205,7 @@ export default function SuratKeluarIndex({ surat, filters, klasifikasi, statusCo
                                                                 </Link>
                                                             </DropdownMenuItem>
                                                         )}
-                                                        {isAdmin && (
+                                                        {isAdmin && row.can_delete && (
                                                             <DropdownMenuItem
                                                                 onClick={() => setDeleting(row)}
                                                                 className="text-destructive focus:text-destructive"

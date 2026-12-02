@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\OrganizationalUnit;
 use App\Models\SuratKeluar;
 use App\Models\TemplateSurat;
 use App\Support\TemplateContent;
@@ -14,15 +15,21 @@ use Inertia\Response;
 
 class TemplateSuratController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('template-surat/index', [
-            'templates' => TemplateSurat::orderBy('nama')
-                ->get(['id', 'nama', 'slug', 'deskripsi', 'isi', 'is_active', 'updated_at'])
+            'templates' => TemplateSurat::query()
+                ->when(
+                    ! $this->isFoundationAdmin($request),
+                    fn ($query) => $query->where('jenis_dokumen', 'surat'),
+                )
+                ->orderBy('nama')
+                ->get(['id', 'nama', 'slug', 'jenis_dokumen', 'deskripsi', 'isi', 'is_active', 'updated_at'])
                 ->map(fn (TemplateSurat $template) => [
                     'id' => $template->id,
                     'nama' => $template->nama,
                     'slug' => $template->slug,
+                    'jenis_dokumen' => $template->jenis_dokumen,
                     'deskripsi' => $template->deskripsi,
                     'isi' => TemplateContent::sanitize($template->isi),
                     'is_active' => $template->is_active,
@@ -33,19 +40,29 @@ class TemplateSuratController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $this->authorizeAdmin($request);
+        $data = $this->validated($request);
+        $this->authorizeAdmin($request, $data['jenis_dokumen']);
 
-        TemplateSurat::create($this->validated($request));
+        TemplateSurat::create($data);
 
         return back()->with('success', 'Template surat berhasil ditambahkan.');
     }
 
     public function update(Request $request, TemplateSurat $templateSurat): RedirectResponse
     {
-        $this->authorizeAdmin($request);
-
+        $this->authorizeAdmin($request, $templateSurat->jenis_dokumen);
         $oldSlug = $templateSurat->slug;
         $data = $this->validated($request, $templateSurat->id);
+        $this->authorizeAdmin($request, $data['jenis_dokumen']);
+
+        abort_if(
+            $templateSurat->jenis_dokumen !== $data['jenis_dokumen']
+            && SuratKeluar::withoutGlobalScope('organizational_unit')
+                ->where('template', $templateSurat->slug)
+                ->exists(),
+            422,
+            'Kategori template tidak dapat diubah karena sudah digunakan oleh surat.',
+        );
 
         $templateSurat->update($data);
 
@@ -60,7 +77,7 @@ class TemplateSuratController extends Controller
 
     public function destroy(Request $request, TemplateSurat $templateSurat): RedirectResponse
     {
-        $this->authorizeAdmin($request);
+        $this->authorizeAdmin($request, $templateSurat->jenis_dokumen);
 
         abort_if(
             SuratKeluar::withoutGlobalScope('organizational_unit')
@@ -87,10 +104,12 @@ class TemplateSuratController extends Controller
                 Rule::unique('template_surat', 'slug')->ignore($ignoreId),
             ],
             'deskripsi' => ['nullable', 'string', 'max:1000'],
+            'jenis_dokumen' => ['nullable', Rule::in(['surat', 'sk', 'kontrak_guru'])],
             'isi' => ['required', 'string'],
             'is_active' => ['required', 'boolean'],
         ]);
 
+        $data['jenis_dokumen'] = $data['jenis_dokumen'] ?? 'surat';
         $data['slug'] = $this->uniqueSlug($data['slug'] ?? null, $data['nama'], $ignoreId);
         $data['isi'] = TemplateContent::sanitize($data['isi']);
 
@@ -115,8 +134,18 @@ class TemplateSuratController extends Controller
         return $candidate;
     }
 
-    private function authorizeAdmin(Request $request): void
+    private function authorizeAdmin(Request $request, string $jenisDokumen = 'surat'): void
     {
         abort_unless($request->user()->isAdmin(), 403, 'Hanya admin yang dapat mengelola template surat.');
+
+        if ($jenisDokumen !== 'surat') {
+            abort_unless($this->isFoundationAdmin($request), 403, 'Template SK dan Kontrak Guru hanya dapat dikelola Admin Yayasan.');
+        }
+    }
+
+    private function isFoundationAdmin(Request $request): bool
+    {
+        return $request->user()->isAdmin()
+            && (int) $request->user()->unit_id === OrganizationalUnit::foundationId();
     }
 }

@@ -19,6 +19,7 @@ import type { Petugas, SharedProps } from '@/types';
 interface SuratMasukDetail {
     id: number;
     nomor_agenda: string;
+    nomor_surat_asal: string | null;
     tanggal_surat: string;
     tanggal_diterima: string;
     asal: string;
@@ -28,6 +29,9 @@ interface SuratMasukDetail {
     status: string;
     status_label: string;
     is_archived: boolean;
+    is_employment_delivery: boolean;
+    can_forward: boolean;
+    penerima: { nama: string | null; nip: string | null; role: string | null } | null;
     lampiran: { url: string; nama: string } | null;
     klasifikasi: { id: number; kode: string; nama: string } | null;
     dicatat_oleh: string;
@@ -41,6 +45,12 @@ interface SuratMasukDetail {
         batas_waktu: string | null;
         status: string;
         status_label: string;
+        created_at: string;
+    }[];
+    workflow_history: {
+        event: string;
+        output: string;
+        actor: string;
         created_at: string;
     }[];
 }
@@ -163,7 +173,7 @@ function DisposisiDialog({
 
 export default function SuratMasukShow({ surat, petugas, canDisposisi }: SuratMasukShowProps) {
     const { auth } = usePage<SharedProps>().props;
-    const isAdmin = auth.user?.role === 'admin';
+    const isAdmin = auth.user?.role === 'admin' && !surat.is_employment_delivery;
     const [showDelete, setShowDelete] = useState(false);
     const [showDisposisi, setShowDisposisi] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -171,6 +181,14 @@ export default function SuratMasukShow({ surat, petugas, canDisposisi }: SuratMa
     function handleDelete() {
         setProcessing(true);
         router.delete(`/surat-masuk/${surat.id}`, {
+            onFinish: () => setProcessing(false),
+        });
+    }
+
+    function transition(event: 'proses' | 'selesai_buat' | 'teruskan') {
+        setProcessing(true);
+        router.post(`/surat-masuk/${surat.id}/transisi`, { event }, {
+            preserveScroll: true,
             onFinish: () => setProcessing(false),
         });
     }
@@ -211,7 +229,17 @@ export default function SuratMasukShow({ surat, petugas, canDisposisi }: SuratMa
                         </CardHeader>
                         <CardContent className="divide-y">
                             <InfoRow label="Nomor Surat">{surat.nomor_agenda}</InfoRow>
+                            {surat.nomor_surat_asal && (
+                                <InfoRow label="Nomor Surat Pengirim">{surat.nomor_surat_asal}</InfoRow>
+                            )}
                             <InfoRow label="Asal / Pengirim">{surat.asal}</InfoRow>
+                            {surat.penerima && (
+                                <>
+                                    <InfoRow label="Penerima">{surat.penerima.nama ?? '-'}</InfoRow>
+                                    <InfoRow label="NIP">{surat.penerima.nip ?? '-'}</InfoRow>
+                                    <InfoRow label="Jabatan">{surat.penerima.role ?? '-'}</InfoRow>
+                                </>
+                            )}
                             <InfoRow label="Perihal">{surat.perihal}</InfoRow>
                             <InfoRow label="Tanggal Surat">{surat.tanggal_surat}</InfoRow>
                             <InfoRow label="Tanggal Diterima">{surat.tanggal_diterima}</InfoRow>
@@ -287,6 +315,24 @@ export default function SuratMasukShow({ surat, petugas, canDisposisi }: SuratMa
                                 <span className="text-sm text-muted-foreground">Status surat</span>
                                 <StatusBadge status={surat.status} label={surat.status_label} />
                             </div>
+                            {surat.can_forward && (
+                                <Button className="w-full" disabled={processing} onClick={() => transition('teruskan')}>
+                                    {processing && <Loader2 className="animate-spin" />}
+                                    Teruskan kepada Penerima
+                                </Button>
+                            )}
+                            {isAdmin && !surat.is_archived && surat.status === 'diterima' && (
+                                <Button className="w-full" disabled={processing} onClick={() => transition('proses')}>
+                                    {processing && <Loader2 className="animate-spin" />}
+                                    Mulai Tindak Lanjut
+                                </Button>
+                            )}
+                            {isAdmin && !surat.is_archived && surat.status === 'diproses' && (
+                                <Button className="w-full" disabled={processing} onClick={() => transition('selesai_buat')}>
+                                    {processing && <Loader2 className="animate-spin" />}
+                                    Tandai Selesai & Arsipkan
+                                </Button>
+                            )}
                             {surat.is_archived && (
                                 <p className="text-xs text-muted-foreground">
                                     Surat ini otomatis masuk arsip setelah berstatus Selesai.
@@ -299,6 +345,22 @@ export default function SuratMasukShow({ surat, petugas, canDisposisi }: SuratMa
                             <Separator />
                             <InfoRow label="Dicatat oleh">{surat.dicatat_oleh}</InfoRow>
                             <InfoRow label="Dicatat pada">{surat.created_at}</InfoRow>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Riwayat Aktivitas</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                            {surat.workflow_history.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">Belum ada aktivitas.</p>
+                            ) : surat.workflow_history.map((item, index) => (
+                                <div key={`${item.created_at}-${index}`} className="border-l-2 pl-3">
+                                    <p className="text-sm font-medium">{item.output}</p>
+                                    <p className="text-xs text-muted-foreground">{item.actor} · {item.created_at}</p>
+                                </div>
+                            ))}
                         </CardContent>
                     </Card>
 

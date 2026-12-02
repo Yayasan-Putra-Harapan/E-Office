@@ -12,6 +12,7 @@ class TemplateSurat extends Model
     protected $fillable = [
         'nama',
         'slug',
+        'jenis_dokumen',
         'deskripsi',
         'isi',
         'is_active',
@@ -44,12 +45,13 @@ class TemplateSurat extends Model
     }
 
     /**
-     * @return array<int, array{value: string, label: string, description: string, body: string}>
+     * @return array<int, array{value: string, label: string, description: string, body: string, jenis_dokumen: string}>
      */
-    public static function options(bool $onlyActive = true): array
+    public static function options(bool $onlyActive = true, ?string $jenisDokumen = null): array
     {
         return static::query()
             ->when($onlyActive, fn ($query) => $query->where('is_active', true))
+            ->when($jenisDokumen, fn ($query) => $query->where('jenis_dokumen', $jenisDokumen))
             ->orderBy('nama')
             ->get()
             ->map(fn (self $template) => [
@@ -57,6 +59,7 @@ class TemplateSurat extends Model
                 'label' => $template->nama,
                 'description' => $template->deskripsi ?? '',
                 'body' => TemplateContent::sanitize($template->isi),
+                'jenis_dokumen' => $template->jenis_dokumen,
             ])
             ->all();
     }

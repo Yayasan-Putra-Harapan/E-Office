@@ -134,7 +134,17 @@ export function buildTemplateBody(
     });
 }
 
-const AUTO_FIELDS = new Set(['perihal', 'tujuan', 'tanggal', 'tempat']);
+const AUTO_FIELDS = new Set([
+    'perihal',
+    'tujuan',
+    'tanggal',
+    'tempat',
+    'penerima',
+    'nip',
+    'jabatan',
+    'unit_tujuan',
+    'nomor_surat',
+]);
 
 const FIELD_LABELS: Record<string, string> = {
     hari_tanggal: 'Hari/Tanggal',

@@ -1,6 +1,6 @@
 import type { PageProps } from '@inertiajs/core';
 
-export type Role = 'admin' | 'pimpinan' | 'staf';
+export type Role = 'admin' | 'pimpinan' | 'staf' | 'waka_kesiswaan' | 'waka_kurikulum';
 
 export type Sifat = 'biasa' | 'penting' | 'segera';
 
@@ -13,6 +13,7 @@ export interface AuthUser {
     jabatan: string | null;
     unit_id: number;
     unit_name: string | null;
+    unit_slug: string | null;
 }
 
 export interface NotificationItem {
@@ -85,6 +86,8 @@ export interface SuratKeluarRow {
     nomor_surat: string;
     tanggal_surat: string;
     tujuan: string;
+    tujuan_unit: string | null;
+    can_delete: boolean;
     perihal: string;
     sifat: Sifat;
     status: string;
@@ -118,8 +121,10 @@ export interface Petugas {
 }
 
 export type PengajuanStatus =
+    | 'draft'
     | 'diajukan'
     | 'diproses'
+    | 'menunggu_waka'
     | 'menunggu_pemeriksaan'
     | 'revisi'
     | 'disetujui'
@@ -136,6 +141,7 @@ export interface PengajuanRow {
     status: PengajuanStatus;
     status_label: string;
     klasifikasi: string | null;
+    jenis_dokumen: string;
     pemeriksa: string | null;
     tanggal: string;
     can_edit: boolean;
@@ -145,13 +151,17 @@ export interface PengajuanRow {
 
 export interface PengajuanDetail {
     id: number;
+    unit_id: number;
     nomor_pengajuan: string;
     tujuan: string;
+    tujuan_unit_id: number | null;
+    tujuan_unit: string | null;
     perihal: string;
     isi: string | null;
     sifat: Sifat;
     status: PengajuanStatus;
     status_label: string;
+    jenis_dokumen: string;
     catatan_pengaju: string | null;
     catatan_admin: string | null;
     catatan_pemeriksa: string | null;
@@ -173,6 +183,14 @@ export interface PengajuanDetail {
     created_at: string;
     diajukan_at: string | null;
     diperiksa_at: string | null;
+    workflow_history: {
+        event: string;
+        from_state: string | null;
+        to_state: string;
+        output: string;
+        actor: string;
+        created_at: string;
+    }[];
 }
 
 export interface PengajuanPermissions {

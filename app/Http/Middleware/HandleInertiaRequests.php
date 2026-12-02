@@ -29,6 +29,7 @@ class HandleInertiaRequests extends Middleware
                     'jabatan' => $user->jabatan,
                     'unit_id' => $user->unit_id,
                     'unit_name' => $user->organizationalUnit?->name,
+                    'unit_slug' => $user->organizationalUnit?->slug,
                 ] : null,
             ],
             'flash' => [

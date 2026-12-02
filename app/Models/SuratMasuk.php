@@ -7,6 +7,7 @@ use App\Models\Concerns\CanBeArchived;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class SuratMasuk extends Model
 {
@@ -28,6 +29,12 @@ class SuratMasuk extends Model
         'user_id',
         'unit_id',
         'archived_at',
+        'surat_keluar_id',
+        'nomor_surat_asal',
+        'penerima_karyawan_id',
+        'penerima_nama',
+        'penerima_nip',
+        'penerima_role',
     ];
 
     protected function casts(): array
@@ -49,9 +56,20 @@ class SuratMasuk extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function suratKeluar(): BelongsTo
+    {
+        return $this->belongsTo(SuratKeluar::class, 'surat_keluar_id')
+            ->withoutGlobalScope('organizational_unit');
+    }
+
     public function disposisi(): HasMany
     {
         return $this->hasMany(Disposisi::class);
+    }
+
+    public function workflowHistory(): MorphMany
+    {
+        return $this->morphMany(DocumentWorkflowHistory::class, 'document')->latest();
     }
 
     public function statusLabel(): string

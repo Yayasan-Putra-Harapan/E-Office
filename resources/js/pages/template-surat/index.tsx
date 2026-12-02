@@ -19,6 +19,7 @@ interface TemplateRow {
     id: number;
     nama: string;
     slug: string;
+    jenis_dokumen: 'surat' | 'sk' | 'kontrak_guru';
     deskripsi: string | null;
     isi: string;
     is_active: boolean;
@@ -33,6 +34,7 @@ function TemplateDialog({ item, onClose }: { item: TemplateRow | null; onClose: 
     const { data, setData, post, put, processing, errors, wasSuccessful } = useForm({
         nama: item?.nama ?? '',
         slug: item?.slug ?? '',
+        jenis_dokumen: item?.jenis_dokumen ?? 'surat',
         deskripsi: item?.deskripsi ?? '',
         isi: item?.isi ?? '',
         is_active: item?.is_active ?? true,
@@ -103,6 +105,19 @@ function TemplateDialog({ item, onClose }: { item: TemplateRow | null; onClose: 
                         />
                     </FormField>
 
+                    <FormField label="Kategori Dokumen" error={errorMessage(errors.jenis_dokumen)}>
+                        <FormSelect
+                            value={data.jenis_dokumen}
+                            onChange={(value) => setData('jenis_dokumen', value as TemplateRow['jenis_dokumen'])}
+                            placeholder="Pilih kategori dokumen"
+                            options={[
+                                { value: 'surat', label: 'Surat Umum' },
+                                { value: 'sk', label: 'Surat Keputusan (SK)' },
+                                { value: 'kontrak_guru', label: 'Kontrak Guru' },
+                            ]}
+                        />
+                    </FormField>
+
                     <FormField label="Status" error={errorMessage(errors.is_active)}>
                         <FormSelect
                             value={data.is_active ? 'aktif' : 'nonaktif'}
@@ -146,6 +161,8 @@ export default function TemplateSuratIndex({ templates }: TemplateSuratIndexProp
     const [editing, setEditing] = useState<TemplateRow | null>(null);
     const [deleting, setDeleting] = useState<TemplateRow | null>(null);
     const [processing, setProcessing] = useState(false);
+    const [category, setCategory] = useState<TemplateRow['jenis_dokumen'] | 'semua'>('semua');
+    const filteredTemplates = templates.filter((item) => category === 'semua' || item.jenis_dokumen === category);
 
     function openCreate() {
         setEditing(null);
@@ -175,7 +192,7 @@ export default function TemplateSuratIndex({ templates }: TemplateSuratIndexProp
 
             <PageHeader
                 title="Template Surat"
-                description="Kelola kerangka isi surat yang bisa dipakai admin saat membuat surat."
+                description="Kelola template berdasarkan kategori Surat, SK, dan Kontrak Guru."
             >
                 <Button size="sm" onClick={openCreate}>
                     <Plus />
@@ -183,9 +200,27 @@ export default function TemplateSuratIndex({ templates }: TemplateSuratIndexProp
                 </Button>
             </PageHeader>
 
+            <div className="flex flex-wrap gap-2">
+                {[
+                    { value: 'semua', label: 'Semua' },
+                    { value: 'surat', label: 'Surat' },
+                    { value: 'sk', label: 'SK' },
+                    { value: 'kontrak_guru', label: 'Kontrak Guru' },
+                ].map((item) => (
+                    <Button
+                        key={item.value}
+                        variant={category === item.value ? 'secondary' : 'outline'}
+                        size="sm"
+                        onClick={() => setCategory(item.value as typeof category)}
+                    >
+                        {item.label}
+                    </Button>
+                ))}
+            </div>
+
             <Card>
                 <CardContent className="p-0">
-                    {templates.length === 0 ? (
+                    {filteredTemplates.length === 0 ? (
                         <div className="p-6">
                             <EmptyState icon={FileText} title="Belum ada template surat" />
                         </div>
@@ -195,6 +230,7 @@ export default function TemplateSuratIndex({ templates }: TemplateSuratIndexProp
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Nama</TableHead>
+                                        <TableHead>Kategori</TableHead>
                                         <TableHead className="hidden md:table-cell">Kode</TableHead>
                                         <TableHead className="hidden lg:table-cell">Deskripsi</TableHead>
                                         <TableHead>Status</TableHead>
@@ -203,9 +239,14 @@ export default function TemplateSuratIndex({ templates }: TemplateSuratIndexProp
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {templates.map((item) => (
+                                    {filteredTemplates.map((item) => (
                                         <TableRow key={item.id}>
                                             <TableCell className="font-medium">{item.nama}</TableCell>
+                                            <TableCell>
+                                                {item.jenis_dokumen === 'sk'
+                                                    ? 'SK'
+                                                    : item.jenis_dokumen === 'kontrak_guru' ? 'Kontrak Guru' : 'Surat'}
+                                            </TableCell>
                                             <TableCell className="hidden font-mono text-xs text-muted-foreground md:table-cell">
                                                 {item.slug}
                                             </TableCell>

@@ -19,13 +19,14 @@ export interface SuratKeluarFormData {
     tanggal_surat: string;
     tempat_surat: string;
     tujuan: string;
+    tujuan_unit_id: string | null;
     perihal: string;
     jumlah_lampiran: string;
     template: string;
     details: Record<string, string>;
     klasifikasi_id: string;
     sifat: string;
-    status: string;
+    status?: string;
     penandatangan_nama: string;
     penandatangan_jabatan: string;
     tembusan: string;
@@ -34,7 +35,9 @@ export interface SuratKeluarFormData {
 
 interface SuratKeluarFormProps {
     klasifikasi: KlasifikasiOption[];
+    unitTujuan: { id: number; name: string }[];
     templates: SuratTemplate[];
+    signatory?: { nama: string; jabatan: string; nip: string | null };
     initial?: Partial<SuratKeluarFormData>;
     existingLampiran?: { url: string; nama: string } | null;
     submitUrl: string;
@@ -48,32 +51,29 @@ const sifatOptions = [
     { value: 'segera', label: 'Segera' },
 ];
 
-const statusOptions = [
-    { value: 'draft', label: 'Draft' },
-    { value: 'dikirim', label: 'Dikirim' },
-    { value: 'diterima', label: 'Diterima' },
-];
-
 export function SuratKeluarForm({
     klasifikasi,
+    unitTujuan,
     templates,
+    signatory,
     initial,
     existingLampiran,
     submitUrl,
     method,
     submitLabel,
 }: SuratKeluarFormProps) {
+    const alreadyDelivered = initial?.status === 'dikirim' && Boolean(initial.tujuan_unit_id);
     const { data, setData, post, transform, processing, errors } = useForm<SuratKeluarFormData>({
         tanggal_surat: initial?.tanggal_surat ?? new Date().toISOString().slice(0, 10),
         tempat_surat: initial?.tempat_surat ?? '',
         tujuan: initial?.tujuan ?? '',
+        tujuan_unit_id: initial?.tujuan_unit_id ? String(initial.tujuan_unit_id) : 'external',
         perihal: initial?.perihal ?? '',
         jumlah_lampiran: initial?.jumlah_lampiran ?? '',
         template: initial?.template ?? 'umum',
         details: initial?.details ?? {},
         klasifikasi_id: initial?.klasifikasi_id ?? '',
         sifat: initial?.sifat ?? 'biasa',
-        status: initial?.status ?? 'draft',
         penandatangan_nama: initial?.penandatangan_nama ?? '',
         penandatangan_jabatan: initial?.penandatangan_jabatan ?? '',
         tembusan: initial?.tembusan ?? '',
@@ -83,12 +83,17 @@ export function SuratKeluarForm({
     function submit(event: React.FormEvent) {
         event.preventDefault();
 
+        const transformData = (formData: SuratKeluarFormData) => ({
+            ...formData,
+            tujuan_unit_id: formData.tujuan_unit_id === 'external' ? null : formData.tujuan_unit_id,
+        });
         const options = { forceFormData: true as const };
 
         if (method === 'post') {
+            transform(transformData);
             post(submitUrl, options);
         } else {
-            transform((formData) => ({ ...formData, _method: 'put' }));
+            transform((formData) => ({ ...transformData(formData), _method: 'put' }));
             post(submitUrl, options);
         }
     }
@@ -174,6 +179,25 @@ export function SuratKeluarForm({
                         />
                     </FormField>
 
+                    <FormField
+                        label="Unit Tujuan"
+                        error={errorMessage(errors.tujuan_unit_id)}
+                        hint={data.tujuan_unit_id !== 'external' && alreadyDelivered
+                            ? 'Saat dikirim, surat otomatis masuk ke Surat Masuk unit tujuan.'
+                            : 'Pilih unit internal jika surat ditujukan ke unit Yayasan/sekolah lain. Kosongkan untuk tujuan luar.'}
+                    >
+                        <FormSelect
+                            value={data.tujuan_unit_id ?? 'external'}
+                            onChange={(value) => setData('tujuan_unit_id', value)}
+                            placeholder="Pilih unit tujuan"
+                            disabled={alreadyDelivered}
+                            options={[
+                                { value: 'external', label: 'Instansi luar / tidak ada' },
+                                ...unitTujuan.map((unit) => ({ value: String(unit.id), label: unit.name })),
+                            ]}
+                        />
+                    </FormField>
+
                     <FormField label="Perihal" htmlFor="perihal" required error={errorMessage(errors.perihal)}>
                         <Input
                             id="perihal"
@@ -215,15 +239,6 @@ export function SuratKeluarForm({
                             value={data.jumlah_lampiran}
                             onChange={(event) => setData('jumlah_lampiran', event.target.value)}
                             placeholder="1 (satu) berkas"
-                        />
-                    </FormField>
-
-                    <FormField label="Status" error={errorMessage(errors.status)}>
-                        <FormSelect
-                            value={data.status}
-                            onChange={(value) => setData('status', value)}
-                            placeholder="Pilih status"
-                            options={statusOptions}
                         />
                     </FormField>
 
@@ -290,34 +305,34 @@ export function SuratKeluarForm({
                 <CardHeader>
                     <CardTitle>Tanda Tangan & Tembusan</CardTitle>
                     <CardDescription>
-                        Data penandatangan otomatis terisi dari pengaturan instansi dan bisa diubah per surat.
+                        Penandatangan mengikuti pimpinan unit dan tidak dapat diubah per surat.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4 sm:grid-cols-2">
                     <FormField
                         label="Nama Penandatangan"
                         htmlFor="penandatangan_nama"
-                        error={errorMessage(errors.penandatangan_nama)}
                     >
                         <Input
                             id="penandatangan_nama"
-                            value={data.penandatangan_nama}
-                            onChange={(event) => setData('penandatangan_nama', event.target.value)}
-                            placeholder="Nama lengkap"
+                            value={signatory?.nama ?? data.penandatangan_nama}
+                            readOnly
                         />
                     </FormField>
 
                     <FormField
                         label="Jabatan Penandatangan"
                         htmlFor="penandatangan_jabatan"
-                        error={errorMessage(errors.penandatangan_jabatan)}
                     >
                         <Input
                             id="penandatangan_jabatan"
-                            value={data.penandatangan_jabatan}
-                            onChange={(event) => setData('penandatangan_jabatan', event.target.value)}
-                            placeholder="cth. Kepala Kantor"
+                            value={signatory?.jabatan ?? data.penandatangan_jabatan}
+                            readOnly
                         />
+                    </FormField>
+
+                    <FormField label="NIP Penandatangan">
+                        <Input value={signatory?.nip ?? ''} readOnly placeholder="Belum diatur" />
                     </FormField>
 
                     <FormField

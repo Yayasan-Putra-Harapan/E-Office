@@ -6,6 +6,7 @@ use App\Models\KlasifikasiSurat;
 use App\Models\PengajuanSurat;
 use App\Models\SuratKeluar;
 use App\Models\SuratMasuk;
+use App\Support\DocumentWorkflowRules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -23,6 +24,10 @@ class ArsipController extends Controller
         if ($jenis === 'surat_keluar') {
             $arsip = SuratKeluar::with(['klasifikasi', 'user'])
                 ->whereNotNull('archived_at')
+                ->whereNotIn('jenis_dokumen', [
+                    DocumentWorkflowRules::TYPE_SK,
+                    DocumentWorkflowRules::TYPE_KONTRAK_GURU,
+                ])
                 ->when($request->filled('q'), function ($q) use ($request) {
                     $term = '%'.$request->input('q').'%';
 
@@ -73,6 +78,10 @@ class ArsipController extends Controller
         } else {
             $arsip = PengajuanSurat::with(['klasifikasi', 'pengaju'])
                 ->whereNotNull('archived_at')
+                ->whereNotIn('jenis_dokumen', [
+                    DocumentWorkflowRules::TYPE_SK,
+                    DocumentWorkflowRules::TYPE_KONTRAK_GURU,
+                ])
                 ->when($request->filled('q'), function ($q) use ($request) {
                     $term = '%'.$request->input('q').'%';
 
@@ -104,8 +113,16 @@ class ArsipController extends Controller
             'klasifikasi' => KlasifikasiSurat::orderBy('kode')->get(['id', 'kode', 'nama']),
             'jumlahArsip' => [
                 'surat_masuk' => SuratMasuk::whereNotNull('archived_at')->count(),
-                'surat_keluar' => SuratKeluar::whereNotNull('archived_at')->count(),
-                'pengajuan' => PengajuanSurat::whereNotNull('archived_at')->count(),
+                'surat_keluar' => SuratKeluar::whereNotNull('archived_at')
+                    ->whereNotIn('jenis_dokumen', [
+                        DocumentWorkflowRules::TYPE_SK,
+                        DocumentWorkflowRules::TYPE_KONTRAK_GURU,
+                    ])->count(),
+                'pengajuan' => PengajuanSurat::whereNotNull('archived_at')
+                    ->whereNotIn('jenis_dokumen', [
+                        DocumentWorkflowRules::TYPE_SK,
+                        DocumentWorkflowRules::TYPE_KONTRAK_GURU,
+                    ])->count(),
             ],
         ]);
     }
@@ -122,6 +139,15 @@ class ArsipController extends Controller
             'pengajuan' => PengajuanSurat::findOrFail($id),
             default => SuratMasuk::findOrFail($id),
         };
+
+        abort_if(
+            in_array($surat->jenis_dokumen ?? null, [
+                DocumentWorkflowRules::TYPE_SK,
+                DocumentWorkflowRules::TYPE_KONTRAK_GURU,
+            ], true),
+            403,
+            'SK dan Kontrak Guru dikelola melalui modul khusus Yayasan.',
+        );
 
         abort_unless($surat->isArsip(), 422, 'Hanya dokumen yang sudah diarsipkan yang dapat dipulihkan.');
 

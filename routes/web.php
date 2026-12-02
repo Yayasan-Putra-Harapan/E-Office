@@ -36,6 +36,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/surat-masuk', [SuratMasukController::class, 'store'])->name('surat-masuk.store');
         Route::get('/surat-masuk/{surat}/edit', [SuratMasukController::class, 'edit'])->name('surat-masuk.edit');
         Route::put('/surat-masuk/{surat}', [SuratMasukController::class, 'update'])->name('surat-masuk.update');
+        Route::post('/surat-masuk/{surat}/transisi', [SuratMasukController::class, 'transition'])
+            ->name('surat-masuk.transisi');
         Route::delete('/surat-masuk/{surat}', [SuratMasukController::class, 'destroy'])->name('surat-masuk.destroy');
     });
     Route::resource('surat-masuk', SuratMasukController::class)
@@ -49,6 +51,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/surat-keluar/{surat}/edit', [SuratKeluarController::class, 'edit'])->name('surat-keluar.edit');
         Route::put('/surat-keluar/{surat}', [SuratKeluarController::class, 'update'])->name('surat-keluar.update');
         Route::delete('/surat-keluar/{surat}', [SuratKeluarController::class, 'destroy'])->name('surat-keluar.destroy');
+        Route::post('/surat-keluar/{surat}/ajukan', [SuratKeluarController::class, 'submitForApproval'])
+            ->name('surat-keluar.ajukan');
     });
     Route::get('/surat-keluar/{surat}/cetak', [SuratKeluarController::class, 'cetak'])->name('surat-keluar.cetak');
     Route::resource('surat-keluar', SuratKeluarController::class)
@@ -59,12 +63,34 @@ Route::middleware('auth')->group(function () {
     // Admin membuat dokumen, sedangkan pimpinan memeriksa pengajuan.
     Route::resource('pengajuan', PengajuanSuratController::class)
         ->parameters(['pengajuan' => 'pengajuan']);
+    Route::middleware('role:admin,pimpinan')->group(function () {
+        Route::get('/sk', [PengajuanSuratController::class, 'index'])
+            ->defaults('jenisDokumen', 'sk')
+            ->name('sk.index');
+        Route::get('/kontrak-guru', [PengajuanSuratController::class, 'index'])
+            ->defaults('jenisDokumen', 'kontrak_guru')
+            ->name('kontrak-guru.index');
+    });
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/sk/create', [PengajuanSuratController::class, 'create'])
+            ->defaults('jenisDokumen', 'sk')
+            ->name('sk.create');
+        Route::post('/sk', [PengajuanSuratController::class, 'store'])
+            ->defaults('jenisDokumen', 'sk')
+            ->name('sk.store');
+        Route::get('/kontrak-guru/create', [PengajuanSuratController::class, 'create'])
+            ->defaults('jenisDokumen', 'kontrak_guru')
+            ->name('kontrak-guru.create');
+        Route::post('/kontrak-guru', [PengajuanSuratController::class, 'store'])
+            ->defaults('jenisDokumen', 'kontrak_guru')
+            ->name('kontrak-guru.store');
+    });
     Route::post('/pengajuan/{pengajuan}/dokumen', [PengajuanSuratController::class, 'storeDocument'])
         ->name('pengajuan.dokumen')
         ->middleware('role:admin');
     Route::post('/pengajuan/{pengajuan}/periksa', [PengajuanSuratController::class, 'review'])
         ->name('pengajuan.periksa')
-        ->middleware('role:pimpinan');
+        ->middleware('role:pimpinan,waka_kesiswaan,waka_kurikulum');
     Route::post('/pengajuan/{pengajuan}/selesai', [PengajuanSuratController::class, 'finalize'])
         ->name('pengajuan.selesai')
         ->middleware('role:admin');

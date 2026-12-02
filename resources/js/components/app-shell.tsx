@@ -12,9 +12,11 @@ export function AppShell({ title, children }: { title: string; children: React.R
             <FlashMessages />
             <SidebarProvider>
                 <AppSidebar />
-                <SidebarInset className="min-w-0">
+                <SidebarInset className="min-w-0 bg-background">
                     <AppHeader title={title} />
-                    <main className="flex flex-1 flex-col gap-4 p-4 md:p-6">{children}</main>
+                    <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-5 p-4 md:gap-6 md:p-6 xl:p-8">
+                        {children}
+                    </main>
                 </SidebarInset>
             </SidebarProvider>
         </>

@@ -24,11 +24,11 @@ class PengajuanSuratTest extends TestCase
         ]);
     }
 
-    private function makeKlasifikasi(): KlasifikasiSurat
+    private function makeKlasifikasi(string $name = 'Umum'): KlasifikasiSurat
     {
         return KlasifikasiSurat::create([
             'kode' => '001',
-            'nama' => 'Umum',
+            'nama' => $name,
         ]);
     }
 
@@ -152,5 +152,52 @@ class PengajuanSuratTest extends TestCase
         ])->assertForbidden();
 
         $this->actingAs($pimpinan)->post("/pengajuan/{$pengajuan->id}/selesai")->assertForbidden();
+    }
+
+    public function test_matching_waka_must_review_before_pimpinan_and_other_waka_is_denied(): void
+    {
+        $admin = $this->makeUser(User::ROLE_ADMIN, 'admin@test.local');
+        $pimpinan = $this->makeUser(User::ROLE_PIMPINAN, 'pimpinan@test.local');
+        $wakaKesiswaan = $this->makeUser(User::ROLE_WAKA_KESISWAAN, 'waka-kesiswaan@test.local');
+        $wakaKurikulum = $this->makeUser(User::ROLE_WAKA_KURIKULUM, 'waka-kurikulum@test.local');
+        $staf = $this->makeUser(User::ROLE_STAF, 'staf@test.local');
+        $klasifikasi = $this->makeKlasifikasi('Kesiswaan');
+
+        $this->actingAs($staf)->post('/pengajuan', [
+            'tujuan' => 'Dinas Pendidikan',
+            'perihal' => 'Permohonan Kegiatan',
+            'klasifikasi_id' => $klasifikasi->id,
+            'sifat' => 'biasa',
+        ])->assertRedirect();
+        $pengajuan = PengajuanSurat::firstOrFail();
+
+        $this->actingAs($admin)->post("/pengajuan/{$pengajuan->id}/dokumen", [
+            'tanggal_surat' => now()->toDateString(),
+            'tujuan' => $pengajuan->tujuan,
+            'perihal' => $pengajuan->perihal,
+            'klasifikasi_id' => $klasifikasi->id,
+            'sifat' => 'biasa',
+        ])->assertRedirect();
+
+        $pengajuan->refresh();
+        $this->assertSame(PengajuanSurat::STATUS_MENUNGGU_WAKA, $pengajuan->status);
+
+        $this->actingAs($wakaKurikulum)->get("/pengajuan/{$pengajuan->id}")->assertForbidden();
+        $this->actingAs($wakaKurikulum)->post("/pengajuan/{$pengajuan->id}/periksa", [
+            'keputusan' => 'setujui',
+        ])->assertForbidden();
+        $this->actingAs($wakaKesiswaan)->get("/pengajuan/{$pengajuan->id}")
+            ->assertInertia(fn ($page) => $page->where('can.review', true));
+        $this->actingAs($wakaKesiswaan)->post("/pengajuan/{$pengajuan->id}/periksa", [
+            'keputusan' => 'setujui',
+        ])->assertRedirect();
+
+        $pengajuan->refresh();
+        $this->assertSame(PengajuanSurat::STATUS_MENUNGGU_PEMERIKSAAN, $pengajuan->status);
+        $this->actingAs($pimpinan)->post("/pengajuan/{$pengajuan->id}/periksa", [
+            'keputusan' => 'setujui',
+        ])->assertRedirect();
+
+        $this->assertSame(PengajuanSurat::STATUS_DISETUJUI, $pengajuan->fresh()->status);
     }
 }

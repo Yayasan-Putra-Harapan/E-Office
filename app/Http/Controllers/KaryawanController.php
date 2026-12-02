@@ -2,26 +2,21 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Support\Facades\Http;
+use App\Support\KaryawanDirectory;
+use RuntimeException;
 
 class KaryawanController extends Controller
 {
-    public function getKaryawan()
+    public function getKaryawan(KaryawanDirectory $directory)
     {
-        $response = Http::withOptions([
-            'verify' => false,
-        ])
-            ->withToken(config('services.gevano.token'))
-            ->get(config('services.gevano.url').'/karyawan');
-
-        if ($response->failed()) {
+        try {
+            $employees = $directory->activeEmployees();
+        } catch (RuntimeException $exception) {
             return response()->json([
-                'message' => 'Gagal mengambil data karyawan',
-                'status' => $response->status(),
-                'error' => $response->json(),
-            ], $response->status());
+                'message' => $exception->getMessage(),
+            ], 502);
         }
 
-        return response()->json($response->json());
+        return response()->json(['data' => $employees]);
     }
 }

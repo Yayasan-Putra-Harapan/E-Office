@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\KlasifikasiSurat;
+use App\Models\OrganizationalUnit;
 use App\Models\TemplateSurat;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,8 +26,12 @@ class TemplateSuratTest extends TestCase
 
     public function test_template_awal_tersedia(): void
     {
-        $this->assertDatabaseCount('template_surat', 6);
+        $this->assertDatabaseCount('template_surat', 8);
         $this->assertDatabaseHas('template_surat', ['slug' => 'undangan', 'is_active' => true]);
+        $this->assertDatabaseHas('template_surat', ['slug' => 'sk-dasar', 'jenis_dokumen' => 'sk']);
+        $this->assertDatabaseHas('template_surat', ['slug' => 'kontrak-guru-dasar', 'jenis_dokumen' => 'kontrak_guru']);
+        $this->assertCount(1, TemplateSurat::options(true, 'sk'));
+        $this->assertCount(1, TemplateSurat::options(true, 'kontrak_guru'));
         $this->assertStringContainsString(
             '<table><tbody><tr><td>Hari/Tanggal</td><td>:</td><td>{hari_tanggal}</td></tr>',
             TemplateSurat::where('slug', 'undangan')->value('isi'),
@@ -96,6 +101,29 @@ class TemplateSuratTest extends TestCase
 
         $this->actingAs($staf)->get('/template-surat')->assertForbidden();
         $this->actingAs($staf)->post('/template-surat', [])->assertForbidden();
+    }
+
+    public function test_admin_unit_hanya_dapat_mengelola_template_surat_umum(): void
+    {
+        $unit = OrganizationalUnit::where('slug', 'paud')->firstOrFail();
+        $admin = User::create([
+            'name' => 'Admin PAUD',
+            'email' => 'admin.paud@test.local',
+            'password' => Hash::make('password'),
+            'role' => User::ROLE_ADMIN,
+            'unit_id' => $unit->id,
+        ]);
+
+        $this->actingAs($admin)->get('/template-surat')
+            ->assertInertia(fn ($page) => $page->has('templates', 6));
+
+        $this->actingAs($admin)->post('/template-surat', [
+            'nama' => 'SK Unit',
+            'slug' => 'sk-unit',
+            'jenis_dokumen' => 'sk',
+            'isi' => 'Isi SK',
+            'is_active' => true,
+        ])->assertForbidden();
     }
 
     public function test_template_yang_dipakai_surat_tidak_dapat_dihapus(): void

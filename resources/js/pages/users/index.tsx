@@ -52,6 +52,8 @@ const roleOptions = [
     { value: 'admin', label: 'Admin Unit' },
     { value: 'pimpinan', label: 'Pimpinan' },
     { value: 'staf', label: 'Staf' },
+    { value: 'waka_kesiswaan', label: 'Waka Kesiswaan' },
+    { value: 'waka_kurikulum', label: 'Waka Kurikulum' },
 ];
 const staffRoleOptions = roleOptions.filter((option) => option.value !== 'admin');
 
@@ -59,6 +61,8 @@ const roleBadgeStyles: Record<Role, string> = {
     admin: 'border-blue-200 bg-blue-50 text-blue-700',
     pimpinan: 'border-violet-200 bg-violet-50 text-violet-700',
     staf: 'border-border bg-muted text-muted-foreground',
+    waka_kesiswaan: 'border-amber-200 bg-amber-50 text-amber-700',
+    waka_kurikulum: 'border-green-200 bg-green-50 text-green-700',
 };
 
 function formatDate(value: string): string {
@@ -128,10 +132,10 @@ function UserDialog({
                         {item?.role === 'admin'
                             ? 'Perbarui akun Admin unit yang ditetapkan Yayasan.'
                             : item
-                              ? 'Perbarui data dan peran Staf atau Pimpinan.'
+                              ? 'Perbarui data dan peran Staf, Pimpinan, atau Waka.'
                               : data.role === 'admin'
                                 ? 'Yayasan menetapkan Admin untuk unit yang belum memiliki Admin.'
-                                : 'Tambahkan akun Staf atau Pimpinan untuk unit ini.'}
+                                : 'Tambahkan akun Staf, Pimpinan, atau Waka untuk unit ini.'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -270,7 +274,7 @@ export default function UsersIndex({ users, filters, canAssignUnitAdmins, units 
                 title="Manajemen Pengguna"
                 description={canAssignUnitAdmins
                     ? 'Yayasan menetapkan Admin unit di halaman ini. Admin unit mengelola akun Staf dan Pimpinan di unitnya.'
-                    : `Atur akun Staf dan Pimpinan untuk unit ${auth.user?.unit_name ?? 'Anda'} saja.`}
+                    : `Atur akun Staf, Pimpinan, dan Waka untuk unit ${auth.user?.unit_name ?? 'Anda'} saja.`}
             >
                 <Button size="sm" onClick={openCreate}>
                     <Plus />

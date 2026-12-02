@@ -13,10 +13,12 @@ interface SuratKeluarEditProps {
         lampiran: { url: string; nama: string } | null;
     };
     klasifikasi: KlasifikasiOption[];
+    unitTujuan: { id: number; name: string }[];
     templates: SuratTemplate[];
+    signatory: { nama: string; jabatan: string; nip: string | null };
 }
 
-export default function SuratKeluarEdit({ surat, klasifikasi, templates }: SuratKeluarEditProps) {
+export default function SuratKeluarEdit({ surat, klasifikasi, unitTujuan, templates, signatory }: SuratKeluarEditProps) {
     return (
         <AppShell title="Edit Surat Keluar">
             <Head title="Edit Surat Keluar" />
@@ -32,7 +34,9 @@ export default function SuratKeluarEdit({ surat, klasifikasi, templates }: Surat
 
             <SuratKeluarForm
                 klasifikasi={klasifikasi}
+                unitTujuan={unitTujuan}
                 templates={templates}
+                signatory={signatory}
                 initial={surat}
                 existingLampiran={surat.lampiran}
                 submitUrl={`/surat-keluar/${surat.id}`}

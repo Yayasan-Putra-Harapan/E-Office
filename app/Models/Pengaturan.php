@@ -48,4 +48,21 @@ class Pengaturan extends Model
     {
         return $this->belongsTo(OrganizationalUnit::class, 'unit_id');
     }
+
+    /**
+     * @return array{nama: string, jabatan: string, nip: ?string}
+     */
+    public function signatory(): array
+    {
+        $pimpinan = User::query()
+            ->where('unit_id', $this->unit_id)
+            ->where('role', User::ROLE_PIMPINAN)
+            ->first();
+
+        return [
+            'nama' => $pimpinan?->name ?: $this->nama_pimpinan,
+            'jabatan' => $pimpinan?->jabatan ?: $this->jabatan_pimpinan,
+            'nip' => $this->nip_pimpinan,
+        ];
+    }
 }

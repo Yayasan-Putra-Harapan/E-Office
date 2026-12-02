@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, Download, Edit, Printer, Trash2 } from 'lucide-react';
 import { AppShell } from '@/components/app-shell';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -8,7 +8,6 @@ import { SifatBadge, StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import type { SharedProps } from '@/types';
 
 interface SuratKeluarDetail {
     id: number;
@@ -16,6 +15,11 @@ interface SuratKeluarDetail {
     tanggal_surat: string;
     tempat_surat: string | null;
     tujuan: string;
+    tujuan_unit: string | null;
+    nomor_agenda_tujuan: string | null;
+    can_delete: boolean;
+    can_edit: boolean;
+    can_submit_for_approval: boolean;
     perihal: string;
     jumlah_lampiran: string | null;
     isi: string | null;
@@ -24,6 +28,8 @@ interface SuratKeluarDetail {
     sifat: string;
     status: string;
     status_label: string;
+    workflow_state: string | null;
+    workflow_state_label: string | null;
     is_archived: boolean;
     penandatangan_nama: string | null;
     penandatangan_jabatan: string | null;
@@ -36,6 +42,14 @@ interface SuratKeluarDetail {
         id: number;
         nomor_pengajuan: string;
         pengaju: string | null;
+        workflow_history: {
+            event: string;
+            from_state: string | null;
+            to_state: string;
+            output: string;
+            actor: string;
+            created_at: string;
+        }[];
     } | null;
 }
 
@@ -49,14 +63,19 @@ function InfoRow({ label, children }: { label: string; children: React.ReactNode
 }
 
 export default function SuratKeluarShow({ surat }: { surat: SuratKeluarDetail }) {
-    const { auth } = usePage<SharedProps>().props;
-    const isAdmin = auth.user?.role === 'admin';
     const [showDelete, setShowDelete] = useState(false);
     const [processing, setProcessing] = useState(false);
 
     function handleDelete() {
         setProcessing(true);
         router.delete(`/surat-keluar/${surat.id}`, {
+            onFinish: () => setProcessing(false),
+        });
+    }
+
+    function submitForApproval() {
+        setProcessing(true);
+        router.post(`/surat-keluar/${surat.id}/ajukan`, {}, {
             onFinish: () => setProcessing(false),
         });
     }
@@ -78,7 +97,7 @@ export default function SuratKeluarShow({ surat }: { surat: SuratKeluarDetail })
                         Cetak Surat
                     </a>
                 </Button>
-                {isAdmin && (
+                {surat.can_edit && (
                     <Button asChild variant="outline" size="sm">
                         <Link href={`/surat-keluar/${surat.id}/edit`}>
                             <Edit />
@@ -86,7 +105,7 @@ export default function SuratKeluarShow({ surat }: { surat: SuratKeluarDetail })
                         </Link>
                     </Button>
                 )}
-                {isAdmin && (
+                {surat.can_delete && (
                     <Button variant="destructive" size="sm" onClick={() => setShowDelete(true)}>
                         <Trash2 />
                         Hapus
@@ -104,6 +123,12 @@ export default function SuratKeluarShow({ surat }: { surat: SuratKeluarDetail })
                         <CardContent className="divide-y">
                             <InfoRow label="Nomor Surat">{surat.nomor_surat}</InfoRow>
                             <InfoRow label="Tujuan">{surat.tujuan}</InfoRow>
+                            {surat.tujuan_unit && (
+                                <InfoRow label="Unit Tujuan">
+                                    {surat.tujuan_unit}
+                                    {surat.nomor_agenda_tujuan ? ` · Agenda ${surat.nomor_agenda_tujuan}` : ''}
+                                </InfoRow>
+                            )}
                             <InfoRow label="Perihal">{surat.perihal}</InfoRow>
                             <InfoRow label="Tanggal Surat">{surat.tanggal_surat}</InfoRow>
                             <InfoRow label="Template">{surat.template_label}</InfoRow>
@@ -160,6 +185,17 @@ export default function SuratKeluarShow({ surat }: { surat: SuratKeluarDetail })
                                 <span className="text-sm text-muted-foreground">Status surat</span>
                                 <StatusBadge status={surat.status} label={surat.status_label} />
                             </div>
+                            {surat.workflow_state_label && (
+                                <div className="flex items-center justify-between">
+                                    <span className="text-sm text-muted-foreground">Tahap persetujuan</span>
+                                    <StatusBadge status={surat.workflow_state ?? 'draft'} label={surat.workflow_state_label} />
+                                </div>
+                            )}
+                            {surat.can_submit_for_approval && (
+                                <Button className="w-full" onClick={submitForApproval} disabled={processing}>
+                                    Kirim untuk Pemeriksaan
+                                </Button>
+                            )}
                             {surat.is_archived && (
                                 <p className="text-xs text-muted-foreground">
                                     Surat ini otomatis masuk arsip setelah dikirim.
@@ -178,6 +214,24 @@ export default function SuratKeluarShow({ surat }: { surat: SuratKeluarDetail })
                             </InfoRow>
                         </CardContent>
                     </Card>
+
+                    {surat.pengajuan && surat.pengajuan.workflow_history.length > 0 && (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>Riwayat Proses</CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-3">
+                                {surat.pengajuan.workflow_history.map((item, index) => (
+                                    <div key={`${item.created_at}-${index}`} className="border-l-2 pl-3">
+                                        <p className="text-sm font-medium">{item.output}</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {item.actor} · {item.created_at}
+                                        </p>
+                                    </div>
+                                ))}
+                            </CardContent>
+                        </Card>
+                    )}
 
                     <Card>
                         <CardHeader>

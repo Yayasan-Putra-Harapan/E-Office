@@ -252,6 +252,7 @@
         $tempatSurat = $surat->tempat_surat ?: ($pengaturan->kota ?: '');
         $jabatanTtd = $surat->penandatangan_jabatan ?: ($pengaturan->jabatan_pimpinan ?: '');
         $namaTtd = $surat->penandatangan_nama ?: ($pengaturan->nama_pimpinan ?: '');
+        $penandatanganUnit = $pengaturan->signatory();
     @endphp
 
     <main class="paper">
@@ -314,7 +315,7 @@
             <div>{{ $jabatanTtd }}</div>
             <div class="ttd-space"></div>
             <div class="ttd-nama">{{ $namaTtd }}</div>
-            @if ($pengaturan->nip_pimpinan && $namaTtd === $pengaturan->nama_pimpinan)
+            @if ($pengaturan->nip_pimpinan && $namaTtd === $penandatanganUnit['nama'])
                 <div>NIP. {{ $pengaturan->nip_pimpinan }}</div>
             @endif
         </div>

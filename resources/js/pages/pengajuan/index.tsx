@@ -30,18 +30,40 @@ interface PengajuanIndexProps {
     tabLabels: Record<string, string>;
     tab: string;
     tabCounts: Record<string, number>;
-    role: 'admin' | 'pimpinan' | 'staf';
+    role: 'admin' | 'pimpinan' | 'staf' | 'waka_kesiswaan' | 'waka_kurikulum';
+    jenisDokumenView: string | null;
+    indexUrl: string;
+    createUrl: string;
 }
 
 const descriptions: Record<string, string> = {
     staf: 'Ajukan kebutuhan dokumen Anda dan pantau proses pembuatannya.',
     pimpinan: 'Periksa dokumen yang diajukan serta kelola pengajuan Anda sendiri.',
+    waka_kesiswaan: 'Periksa dokumen kategori kesiswaan dan pantau pengajuan Anda sendiri.',
+    waka_kurikulum: 'Periksa dokumen kategori kurikulum dan pantau pengajuan Anda sendiri.',
     admin: 'Proses pengajuan dokumen menjadi surat resmi yang siap diperiksa pimpinan.',
 };
 
-export default function PengajuanIndex({ pengajuan, filters, tabs, tabLabels, tab, tabCounts, role }: PengajuanIndexProps) {
+export default function PengajuanIndex({
+    pengajuan,
+    filters,
+    tabs,
+    tabLabels,
+    tab,
+    tabCounts,
+    role,
+    jenisDokumenView,
+    indexUrl,
+    createUrl,
+}: PengajuanIndexProps) {
     const [deleting, setDeleting] = useState<PengajuanRow | null>(null);
     const [processing, setProcessing] = useState(false);
+    const title = jenisDokumenView === 'sk'
+        ? 'Surat Keputusan (SK)'
+        : jenisDokumenView === 'kontrak_guru' ? 'Kontrak Guru' : 'Pengajuan Dokumen';
+    const description = jenisDokumenView
+        ? `Kelola alur ${title} yang dibuat Admin Yayasan dan disetujui Pimpinan Yayasan.`
+        : descriptions[role];
 
     function handleDelete() {
         if (!deleting) return;
@@ -56,16 +78,18 @@ export default function PengajuanIndex({ pengajuan, filters, tabs, tabLabels, ta
     }
 
     return (
-        <AppShell title="Pengajuan Dokumen">
-            <Head title="Pengajuan Dokumen" />
+        <AppShell title={title}>
+            <Head title={title} />
 
-            <PageHeader title="Pengajuan Dokumen" description={descriptions[role]}>
-                <Button asChild>
-                    <Link href="/pengajuan/create">
-                        <Plus />
-                        Ajukan Dokumen
-                    </Link>
-                </Button>
+            <PageHeader title={title} description={description}>
+                {(!jenisDokumenView || role === 'admin') && (
+                    <Button asChild>
+                        <Link href={createUrl}>
+                            <Plus />
+                            {jenisDokumenView ? `Buat ${jenisDokumenView === 'sk' ? 'SK' : 'Kontrak Guru'}` : 'Ajukan Dokumen'}
+                        </Link>
+                    </Button>
+                )}
             </PageHeader>
 
             <div className="flex flex-wrap gap-2">
@@ -74,7 +98,7 @@ export default function PengajuanIndex({ pengajuan, filters, tabs, tabLabels, ta
                         key={item}
                         variant={tab === item ? 'secondary' : 'outline'}
                         size="sm"
-                        onClick={() => applyFilter('/pengajuan', { ...filters, tab: item })}
+                        onClick={() => applyFilter(indexUrl, { ...filters, tab: item })}
                     >
                         {tabLabels[item] ?? item}
                         <span className="ml-1 text-muted-foreground">{tabCounts[item] ?? 0}</span>
@@ -85,11 +109,11 @@ export default function PengajuanIndex({ pengajuan, filters, tabs, tabLabels, ta
             <div className="flex flex-wrap items-center gap-2">
                 <SearchInput
                     value={filters.q ?? ''}
-                    onSubmit={(value) => applyFilter('/pengajuan', { ...filters, q: value, tab })}
+                    onSubmit={(value) => applyFilter(indexUrl, { ...filters, q: value, tab })}
                     placeholder="Cari nomor, perihal, tujuan, pengaju..."
                 />
                 {filters.q && (
-                    <Button variant="ghost" size="sm" onClick={() => router.get('/pengajuan', { tab })}>
+                    <Button variant="ghost" size="sm" onClick={() => router.get(indexUrl, { tab })}>
                         Reset Pencarian
                     </Button>
                 )}

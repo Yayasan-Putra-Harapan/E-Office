@@ -8,11 +8,13 @@ import type { KlasifikasiOption } from '@/types';
 
 interface SuratKeluarCreateProps {
     klasifikasi: KlasifikasiOption[];
+    unitTujuan: { id: number; name: string }[];
     templates: SuratTemplate[];
     defaults: Partial<SuratKeluarFormData>;
+    signatory: { nama: string; jabatan: string; nip: string | null };
 }
 
-export default function SuratKeluarCreate({ klasifikasi, templates, defaults }: SuratKeluarCreateProps) {
+export default function SuratKeluarCreate({ klasifikasi, unitTujuan, templates, defaults, signatory }: SuratKeluarCreateProps) {
     return (
         <AppShell title="Buat Surat Keluar">
             <Head title="Buat Surat Keluar" />
@@ -25,7 +27,9 @@ export default function SuratKeluarCreate({ klasifikasi, templates, defaults }: 
 
             <SuratKeluarForm
                 klasifikasi={klasifikasi}
+                unitTujuan={unitTujuan}
                 templates={templates}
+                signatory={signatory}
                 initial={defaults}
                 submitUrl="/surat-keluar"
                 method="post"

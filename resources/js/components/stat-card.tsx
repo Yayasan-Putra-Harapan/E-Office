@@ -10,16 +10,17 @@ interface StatCardProps {
 
 export function StatCard({ title, value, icon: Icon, description }: StatCardProps) {
     return (
-        <Card>
+        <Card className="relative overflow-hidden border-border/70 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
+            <span aria-hidden="true" className="absolute inset-y-4 left-0 w-1 rounded-full bg-primary/70" />
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
-                <span className="rounded-md bg-muted p-1.5">
-                    <Icon className="size-4 text-muted-foreground" />
+                <span className="rounded-xl bg-primary/10 p-2 text-primary ring-1 ring-primary/15">
+                    <Icon className="size-4" />
                 </span>
             </CardHeader>
             <CardContent className="pt-0">
-                <div className="text-2xl font-bold">{value}</div>
-                {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+                <div className="text-3xl font-semibold tracking-tight tabular-nums">{value}</div>
+                {description && <p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>}
             </CardContent>
         </Card>
     );

@@ -21,6 +21,7 @@ interface NavItem {
     url: string;
     icon: React.ComponentType<{ className?: string }>;
     roles?: string[];
+    foundationOnly?: boolean;
 }
 
 const groups: { label: string; items: NavItem[] }[] = [
@@ -37,6 +38,8 @@ const groups: { label: string; items: NavItem[] }[] = [
             { title: 'Pengajuan Dokumen', url: '/pengajuan', icon: ClipboardList },
             { title: 'Surat Masuk', url: '/surat-masuk', icon: Inbox },
             { title: 'Surat Keluar', url: '/surat-keluar', icon: Send },
+            { title: 'SK', url: '/sk', icon: FileSignature, roles: ['admin', 'pimpinan'], foundationOnly: true },
+            { title: 'Kontrak Guru', url: '/kontrak-guru', icon: FileSignature, roles: ['admin', 'pimpinan'], foundationOnly: true },
             { title: 'Disposisi', url: '/disposisi', icon: FileSignature },
             { title: 'Arsip Surat', url: '/arsip', icon: Archive },
         ],
@@ -56,6 +59,7 @@ export function AppSidebar() {
     const { url, props } = usePage<SharedProps>();
     const current = url.split('?')[0];
     const role = props.auth.user?.role;
+    const isFoundation = props.auth.user?.unit_slug === 'yayasan';
 
     return (
         <Sidebar collapsible="icon">
@@ -76,7 +80,8 @@ export function AppSidebar() {
             <SidebarContent>
                 {groups.map((group) => {
                     const items = group.items.filter((item) =>
-                        !item.roles || (role && item.roles.includes(role)),
+                        (!item.roles || (role && item.roles.includes(role)))
+                        && (!item.foundationOnly || isFoundation),
                     );
 
                     if (items.length === 0) {
