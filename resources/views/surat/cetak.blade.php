@@ -200,6 +200,15 @@
             text-underline-offset: 3px;
         }
 
+        .ttd-kontrak {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12mm;
+            margin-top: 42px;
+            text-align: center;
+            page-break-inside: avoid;
+        }
+
         .tembusan {
             margin-top: 34px;
             font-size: 10.5pt;
@@ -250,6 +259,7 @@
             $pengaturan->website ? $pengaturan->website : null,
         ])->filter()->implode(' | ');
         $tempatSurat = $surat->tempat_surat ?: ($pengaturan->kota ?: '');
+        $isKontrakGuru = $surat->jenis_dokumen === 'kontrak_guru';
         $jabatanTtd = $surat->penandatangan_jabatan ?: ($pengaturan->jabatan_pimpinan ?: '');
         $namaTtd = $surat->penandatangan_nama ?: ($pengaturan->nama_pimpinan ?: '');
         $penandatanganUnit = $pengaturan->signatory();
@@ -299,26 +309,57 @@
             </table>
         </div>
 
-        <div class="penerima">
-            <div>Kepada Yth.</div>
-            <div><strong>{{ $surat->tujuan }}</strong></div>
-            <div>di Tempat</div>
-        </div>
+        @unless ($isKontrakGuru)
+            <div class="penerima">
+                <div>Kepada Yth.</div>
+                <div><strong>{{ $surat->tujuan }}</strong></div>
+                <div>di Tempat</div>
+            </div>
 
-        <p style="margin-top: 18px;">Dengan hormat,</p>
+            <p style="margin-top: 18px;">Dengan hormat,</p>
+        @endunless
 
         <div class="isi">
             {!! $isiHtml !!}
         </div>
 
-        <div class="ttd">
-            <div>{{ $jabatanTtd }}</div>
-            <div class="ttd-space"></div>
-            <div class="ttd-nama">{{ $namaTtd }}</div>
-            @if ($pengaturan->nip_pimpinan && $namaTtd === $penandatanganUnit['nama'])
-                <div>NIP. {{ $pengaturan->nip_pimpinan }}</div>
-            @endif
-        </div>
+        @if ($isKontrakGuru)
+            <div class="ttd-kontrak">
+                <div>
+                    <div>Pihak Pertama</div>
+                    <div>{{ $jabatanTtd }}</div>
+                    <div class="ttd-space"></div>
+                    <div class="ttd-nama">{{ $namaTtd }}</div>
+                    @if ($surat->signed_at)
+                        <div>Disahkan secara elektronik {{ $surat->signed_at->translatedFormat('d F Y H:i') }}</div>
+                    @endif
+                    @if ($pengaturan->nip_pimpinan && $namaTtd === $penandatanganUnit['nama'])
+                        <div>NIP. {{ $pengaturan->nip_pimpinan }}</div>
+                    @endif
+                </div>
+                <div>
+                    <div>Pihak Kedua</div>
+                    <div>Guru/Staf</div>
+                    <div class="ttd-space"></div>
+                    <div class="ttd-nama">{{ $surat->penerima_nama ?: $surat->tujuan }}</div>
+                    @if ($surat->penerima_nip)
+                        <div>NIP. {{ $surat->penerima_nip }}</div>
+                    @endif
+                </div>
+            </div>
+        @else
+            <div class="ttd">
+                <div>{{ $jabatanTtd }}</div>
+                <div class="ttd-space"></div>
+                <div class="ttd-nama">{{ $namaTtd }}</div>
+                @if ($surat->signed_at)
+                    <div>Ditandatangani secara elektronik pada {{ $surat->signed_at->translatedFormat('d F Y H:i') }}</div>
+                @endif
+                @if ($pengaturan->nip_pimpinan && $namaTtd === $penandatanganUnit['nama'])
+                    <div>NIP. {{ $pengaturan->nip_pimpinan }}</div>
+                @endif
+            </div>
+        @endif
 
         @if ($surat->tembusan)
             <div class="tembusan">

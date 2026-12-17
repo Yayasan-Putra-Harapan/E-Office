@@ -6,12 +6,13 @@ interface FilterSelectProps {
     placeholder?: string;
     options: { value: string; label: string }[];
     className?: string;
+    id?: string;
 }
 
-export function FilterSelect({ value, onChange, placeholder = 'Semua', options, className }: FilterSelectProps) {
+export function FilterSelect({ value, onChange, placeholder = 'Semua', options, className, id }: FilterSelectProps) {
     return (
         <Select value={value || 'all'} onValueChange={(next) => onChange(next === 'all' ? '' : next)}>
-            <SelectTrigger className={className ?? 'w-[170px]'}>
+            <SelectTrigger id={id} className={className ?? 'w-[170px]'}>
                 <SelectValue placeholder={placeholder} />
             </SelectTrigger>
             <SelectContent>

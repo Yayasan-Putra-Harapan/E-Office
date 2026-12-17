@@ -11,10 +11,13 @@ import { SearchInput } from '@/components/search-input';
 import { SifatBadge, StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 import { applyFilter } from '@/lib/filter';
 import { cn } from '@/lib/utils';
+import { errorMessage } from '@/lib/errors';
 import type { DisposisiRow, Paginated, SharedProps } from '@/types';
 
 interface DisposisiIndexProps {
@@ -37,18 +40,52 @@ const tabLabels: Record<string, string> = {
 export default function DisposisiIndex({ disposisi, tabs, tab, tabCounts, filters }: DisposisiIndexProps) {
     const { auth } = usePage<SharedProps>().props;
     const role = auth.user?.role;
-    const isAdmin = role === 'admin';
+    const canCreateDisposisi = role === 'pimpinan';
 
     const [deleting, setDeleting] = useState<DisposisiRow | null>(null);
     const [processing, setProcessing] = useState(false);
+    const [completing, setCompleting] = useState<DisposisiRow | null>(null);
+    const [completionNote, setCompletionNote] = useState('');
+    const [completionError, setCompletionError] = useState<string | null>(null);
 
     const hasFilter = Boolean(filters.q || filters.status);
 
     function handleStatusChange(item: DisposisiRow, status: string) {
+        if (status === 'selesai') {
+            setCompleting(item);
+            setCompletionNote('');
+            setCompletionError(null);
+            return;
+        }
+
         router.patch(
             `/disposisi/${item.id}`,
             { status },
             { preserveScroll: true, preserveState: true },
+        );
+    }
+
+    function completeDisposisi() {
+        if (!completing) return;
+        if (!completionNote.trim()) {
+            setCompletionError('Catatan tindak lanjut wajib diisi.');
+            return;
+        }
+
+        setProcessing(true);
+        router.patch(
+            `/disposisi/${completing.id}`,
+            { status: 'selesai', catatan_tindak_lanjut: completionNote },
+            {
+                preserveScroll: true,
+                onSuccess: () => setCompleting(null),
+                onError: (errors) => setCompletionError(
+                    errorMessage(errors.catatan_tindak_lanjut) ?? 'Catatan tindak lanjut tidak valid.',
+                ),
+                onFinish: () => {
+                    setProcessing(false);
+                },
+            },
         );
     }
 
@@ -72,26 +109,32 @@ export default function DisposisiIndex({ disposisi, tabs, tab, tabCounts, filter
                 title="Disposisi Surat"
                 description="Pantau disposisi yang Anda terima dan yang Anda berikan."
             >
-                <Button asChild variant="outline" size="sm">
-                    <Link href="/surat-masuk">Pilih Surat untuk Didisposisikan</Link>
-                </Button>
+                {canCreateDisposisi && (
+                    <Button asChild variant="outline" size="sm">
+                        <Link href="/surat-masuk">Pilih Surat untuk Didisposisikan</Link>
+                    </Button>
+                )}
             </PageHeader>
 
-            <div className="flex flex-wrap gap-2">
-                {tabs.map((item) => (
-                    <Button
-                        key={item}
-                        variant={tab === item ? 'secondary' : 'outline'}
-                        size="sm"
-                        onClick={() => applyFilter('/disposisi', { ...filters, tab: item })}
-                    >
-                        {tabLabels[item] ?? item}
-                        <span className="ml-1 text-muted-foreground">{tabCounts[item] ?? 0}</span>
-                    </Button>
-                ))}
-            </div>
+            <nav aria-label="Modul surat masuk" className="flex flex-wrap gap-2">
+                <Button asChild size="sm" variant="outline">
+                    <Link href="/surat-masuk">Surat Masuk</Link>
+                </Button>
+                <Button asChild size="sm" variant="secondary">
+                    <Link href="/disposisi" aria-current="page">Disposisi</Link>
+                </Button>
+            </nav>
 
             <div className="flex flex-wrap items-center gap-2">
+                <FilterSelect
+                    value={tab}
+                    onChange={(value) => applyFilter('/disposisi', { ...filters, tab: value })}
+                    placeholder="Jenis disposisi"
+                    options={tabs.map((item) => ({
+                        value: item,
+                        label: `${tabLabels[item] ?? item} (${tabCounts[item] ?? 0})`,
+                    }))}
+                />
                 <SearchInput
                     value={filters.q ?? ''}
                     onSubmit={(value) => applyFilter('/disposisi', { ...filters, q: value })}
@@ -142,8 +185,8 @@ export default function DisposisiIndex({ disposisi, tabs, tab, tabCounts, filter
                                 </TableHeader>
                                 <TableBody>
                                     {disposisi.data.map((item) => {
-                                        const canUpdateStatus = item.status !== 'selesai' && (tab === 'diterima' || isAdmin);
-                                        const canDelete = tab === 'diberikan' || isAdmin;
+                                        const canUpdateStatus = item.status !== 'selesai' && tab === 'diterima';
+                                        const canDelete = tab === 'diberikan' && item.status !== 'selesai';
 
                                         return (
                                             <TableRow key={item.id}>
@@ -168,6 +211,11 @@ export default function DisposisiIndex({ disposisi, tabs, tab, tabCounts, filter
                                                     <p className="line-clamp-2 text-sm text-muted-foreground">
                                                         {item.catatan}
                                                     </p>
+                                                    {item.catatan_tindak_lanjut && (
+                                                        <p className="mt-1 line-clamp-2 text-xs">
+                                                            Tindak lanjut: {item.catatan_tindak_lanjut}
+                                                        </p>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell className="hidden whitespace-nowrap lg:table-cell">
                                                     <span
@@ -232,6 +280,39 @@ export default function DisposisiIndex({ disposisi, tabs, tab, tabCounts, filter
             </Card>
 
             <PaginationLinks meta={disposisi} />
+
+            <Dialog open={Boolean(completing)} onOpenChange={(open) => !open && setCompleting(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Laporkan Tindak Lanjut</DialogTitle>
+                        <DialogDescription>
+                            Surat akan otomatis ditandai selesai dan dimasukkan ke arsip setelah laporan disimpan.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-2 py-2">
+                        <label htmlFor="catatan_tindak_lanjut" className="text-sm font-medium">
+                            Catatan Tindak Lanjut <span className="text-destructive">*</span>
+                        </label>
+                        <Textarea
+                            id="catatan_tindak_lanjut"
+                            value={completionNote}
+                            onChange={(event) => {
+                                setCompletionNote(event.target.value);
+                                setCompletionError(null);
+                            }}
+                            rows={4}
+                            placeholder="Tuliskan hasil tindak lanjut."
+                        />
+                        {completionError && <p className="text-sm text-destructive">{errorMessage(completionError)}</p>}
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setCompleting(null)}>Batal</Button>
+                        <Button onClick={completeDisposisi} disabled={processing}>
+                            {processing ? 'Menyimpan...' : 'Selesaikan Disposisi'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <ConfirmDialog
                 open={Boolean(deleting)}

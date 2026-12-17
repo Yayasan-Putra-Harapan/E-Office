@@ -10,18 +10,43 @@ interface SuratKeluarCreateProps {
     klasifikasi: KlasifikasiOption[];
     unitTujuan: { id: number; name: string }[];
     templates: SuratTemplate[];
+    penerimaOptions: { id: number; name: string; unit_id: number; unit_name: string | null }[];
     defaults: Partial<SuratKeluarFormData>;
     signatory: { nama: string; jabatan: string; nip: string | null };
+    documentType: string;
+    submitUrl: string;
+    backUrl: string;
 }
 
-export default function SuratKeluarCreate({ klasifikasi, unitTujuan, templates, defaults, signatory }: SuratKeluarCreateProps) {
-    return (
-        <AppShell title="Buat Surat Keluar">
-            <Head title="Buat Surat Keluar" />
+export default function SuratKeluarCreate({
+    klasifikasi,
+    unitTujuan,
+    templates,
+    penerimaOptions,
+    defaults,
+    signatory,
+    documentType,
+    submitUrl,
+    backUrl,
+}: SuratKeluarCreateProps) {
+    const isSk = documentType === 'sk';
+    const isContract = documentType === 'kontrak_guru';
+    const title = isSk ? 'Buat SK' : isContract ? 'Buat Kontrak Guru' : 'Buat Surat Keluar';
 
-            <PageHeader title="Buat Surat Keluar" description="Pilih template dan susun isi surat langsung di aplikasi.">
+    return (
+        <AppShell title={title}>
+            <Head title={title} />
+
+            <PageHeader
+                title={title}
+                description={isSk
+                    ? 'Lengkapi isi keputusan, lalu ajukan draf untuk persetujuan pimpinan.'
+                    : isContract
+                      ? 'Pilih penerima dan lengkapi masa berlaku kontrak.'
+                      : 'Pilih template dan lengkapi detail surat.'}
+            >
                 <Button asChild variant="outline" size="sm">
-                    <Link href="/surat-keluar">Kembali</Link>
+                    <Link href={backUrl}>Kembali</Link>
                 </Button>
             </PageHeader>
 
@@ -29,11 +54,13 @@ export default function SuratKeluarCreate({ klasifikasi, unitTujuan, templates, 
                 klasifikasi={klasifikasi}
                 unitTujuan={unitTujuan}
                 templates={templates}
+                penerimaOptions={penerimaOptions}
                 signatory={signatory}
                 initial={defaults}
-                submitUrl="/surat-keluar"
+                documentType={documentType}
+                submitUrl={submitUrl}
                 method="post"
-                submitLabel="Simpan Surat"
+                submitLabel={isSk ? 'Simpan Draf SK' : isContract ? 'Simpan Draf Kontrak Guru' : 'Simpan Surat'}
             />
         </AppShell>
     );

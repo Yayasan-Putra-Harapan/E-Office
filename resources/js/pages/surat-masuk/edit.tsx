@@ -30,7 +30,6 @@ export default function SuratMasukEdit({ surat, klasifikasi }: SuratMasukEditPro
                 submitUrl={`/surat-masuk/${surat.id}`}
                 method="put"
                 submitLabel="Simpan Perubahan"
-                cancelUrl="/surat-masuk"
             />
         </AppShell>
     );

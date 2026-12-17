@@ -16,6 +16,13 @@ class InterUnitMailDelivery
 {
     public function deliver(SuratKeluar $surat): void
     {
+        if (
+            $surat->jenis_dokumen === DocumentWorkflowRules::TYPE_SK
+            && (int) $surat->tujuan_unit_id === (int) $surat->unit_id
+        ) {
+            return;
+        }
+
         if (! $surat->tujuan_unit_id) {
             if (in_array($surat->jenis_dokumen, [
                 DocumentWorkflowRules::TYPE_SK,
@@ -105,7 +112,7 @@ class InterUnitMailDelivery
     {
         if (! $surat->lampiran) {
             if ($incoming?->lampiran) {
-                Storage::disk('public')->delete($incoming->lampiran);
+                Storage::disk('documents')->delete($incoming->lampiran);
             }
 
             return null;
@@ -113,12 +120,12 @@ class InterUnitMailDelivery
 
         $path = 'lampiran/surat-masuk/antar-unit/'.$surat->id.'/'.basename($surat->lampiran);
 
-        if (! Storage::disk('public')->copy($surat->lampiran, $path)) {
+        if (! Storage::disk('documents')->copy($surat->lampiran, $path)) {
             throw new RuntimeException('Lampiran surat antar unit gagal disalin ke unit penerima.');
         }
 
         if ($incoming?->lampiran && $incoming->lampiran !== $path) {
-            Storage::disk('public')->delete($incoming->lampiran);
+            Storage::disk('documents')->delete($incoming->lampiran);
         }
 
         return $path;

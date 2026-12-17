@@ -19,6 +19,10 @@ class DashboardController extends Controller
     {
         $user = $request->user();
         $now = now();
+        $rules = app(DocumentWorkflowRules::class);
+        $visibleIncoming = $rules->visibleIncomingLetters($user);
+        $visibleOutgoing = $rules->visibleOutgoingLetters($user);
+        $visibleRequests = $rules->visibleRequests($user);
 
         $bulanLabels = [];
         $masukPerBulan = [];
@@ -28,15 +32,11 @@ class DashboardController extends Controller
             $date = $now->copy()->subMonths($i);
 
             $bulanLabels[] = $date->translatedFormat('M');
-            $masukPerBulan[] = SuratMasuk::query()
+            $masukPerBulan[] = (clone $visibleIncoming)
                 ->whereYear('created_at', $date->year)
                 ->whereMonth('created_at', $date->month)
                 ->count();
-            $keluarPerBulan[] = SuratKeluar::query()
-                ->whereNotIn('jenis_dokumen', [
-                    DocumentWorkflowRules::TYPE_SK,
-                    DocumentWorkflowRules::TYPE_KONTRAK_GURU,
-                ])
+            $keluarPerBulan[] = (clone $visibleOutgoing)
                 ->whereYear('created_at', $date->year)
                 ->whereMonth('created_at', $date->month)
                 ->count();
@@ -61,25 +61,19 @@ class DashboardController extends Controller
                 'terlambat' => $d->batas_waktu && $d->batas_waktu->isPast() && $d->status !== 'selesai',
             ]);
 
-        $recentSuratMasuk = SuratMasuk::with(['klasifikasi', 'user'])
+        $recentSuratMasuk = (clone $visibleIncoming)->with(['klasifikasi', 'user'])
             ->whereNull('archived_at')
             ->latest()
             ->limit(5)
             ->get()
             ->map(fn (SuratMasuk $s) => $this->mapSuratMasuk($s));
 
-        $recentSuratKeluar = SuratKeluar::with(['klasifikasi', 'user'])
-            ->whereNotIn('jenis_dokumen', [
-                DocumentWorkflowRules::TYPE_SK,
-                DocumentWorkflowRules::TYPE_KONTRAK_GURU,
-            ])
-            ->whereNull('archived_at')
+        $recentSuratKeluar = (clone $visibleOutgoing)->with(['klasifikasi', 'user'])
             ->latest()
             ->limit(5)
             ->get()
             ->map(fn (SuratKeluar $s) => $this->mapSuratKeluar($s));
 
-        $visibleRequests = app(DocumentWorkflowRules::class)->visibleRequests($user);
         $recentPengajuan = (clone $visibleRequests)->with(['klasifikasi', 'pengaju'])
             ->where('jenis_dokumen', DocumentWorkflowRules::TYPE_SURAT)
             ->when($user->isPimpinan(), fn ($q) => $q->where(fn ($w) => $w
@@ -111,20 +105,13 @@ class DashboardController extends Controller
 
         return Inertia::render('dashboard', [
             'stats' => [
-                'surat_masuk' => SuratMasuk::count(),
-                'surat_keluar' => SuratKeluar::whereNotIn('jenis_dokumen', [
-                    DocumentWorkflowRules::TYPE_SK,
-                    DocumentWorkflowRules::TYPE_KONTRAK_GURU,
-                ])->count(),
-                'masuk_bulan_ini' => SuratMasuk::query()
+                'surat_masuk' => (clone $visibleIncoming)->count(),
+                'surat_keluar' => (clone $visibleOutgoing)->count(),
+                'masuk_bulan_ini' => (clone $visibleIncoming)
                     ->whereYear('created_at', $now->year)
                     ->whereMonth('created_at', $now->month)
                     ->count(),
-                'keluar_bulan_ini' => SuratKeluar::query()
-                    ->whereNotIn('jenis_dokumen', [
-                        DocumentWorkflowRules::TYPE_SK,
-                        DocumentWorkflowRules::TYPE_KONTRAK_GURU,
-                    ])
+                'keluar_bulan_ini' => (clone $visibleOutgoing)
                     ->whereYear('created_at', $now->year)
                     ->whereMonth('created_at', $now->month)
                     ->count(),
@@ -134,12 +121,10 @@ class DashboardController extends Controller
                 'disposisi_selesai' => Disposisi::where('kepada_user_id', $user->id)
                     ->where('status', 'selesai')
                     ->count(),
-                'surat_diproses' => SuratMasuk::where('status', 'diproses')->count(),
-                'surat_arsip' => SuratMasuk::whereNotNull('archived_at')->count()
-                    + SuratKeluar::whereNotNull('archived_at')
-                        ->where('jenis_dokumen', DocumentWorkflowRules::TYPE_SURAT)
-                        ->count()
-                    + PengajuanSurat::whereNotNull('archived_at')
+                'surat_diproses' => (clone $visibleIncoming)->where('status', 'diproses')->count(),
+                'surat_arsip' => (clone $visibleIncoming)->whereNotNull('archived_at')->count()
+                    + (clone $visibleOutgoing)->whereNotNull('archived_at')->count()
+                    + (clone $visibleRequests)->whereNotNull('archived_at')
                         ->where('jenis_dokumen', DocumentWorkflowRules::TYPE_SURAT)
                         ->count(),
                 'pengajuan_saya' => PengajuanSurat::where('pengaju_id', $user->id)
@@ -172,10 +157,10 @@ class DashboardController extends Controller
                 'keluar' => $keluarPerBulan,
             ],
             'statusMasuk' => [
-                'diterima' => SuratMasuk::where('status', 'diterima')->whereNull('archived_at')->count(),
-                'diproses' => SuratMasuk::where('status', 'diproses')->whereNull('archived_at')->count(),
-                'selesai' => SuratMasuk::where('status', 'selesai')->whereNull('archived_at')->count(),
-                'diarsipkan' => SuratMasuk::whereNotNull('archived_at')->count(),
+                'diterima' => (clone $visibleIncoming)->where('status', 'diterima')->whereNull('archived_at')->count(),
+                'diproses' => (clone $visibleIncoming)->where('status', 'diproses')->whereNull('archived_at')->count(),
+                'selesai' => (clone $visibleIncoming)->where('status', 'selesai')->whereNull('archived_at')->count(),
+                'diarsipkan' => (clone $visibleIncoming)->whereNotNull('archived_at')->count(),
             ],
             'disposisiSaya' => $disposisiSaya,
             'recentSuratMasuk' => $recentSuratMasuk,

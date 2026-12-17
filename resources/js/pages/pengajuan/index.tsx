@@ -4,6 +4,7 @@ import { ClipboardCheck, Eye, FilePlus2, Pencil, Plus, Trash2 } from 'lucide-rea
 import { AppShell } from '@/components/app-shell';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { EmptyState } from '@/components/empty-state';
+import { FilterSelect } from '@/components/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { PaginationLinks } from '@/components/pagination';
 import { SearchInput } from '@/components/search-input';
@@ -64,6 +65,14 @@ export default function PengajuanIndex({
     const description = jenisDokumenView
         ? `Kelola alur ${title} yang dibuat Admin Yayasan dan disetujui Pimpinan Yayasan.`
         : descriptions[role];
+    const emptyTitle = jenisDokumenView === 'sk'
+        ? 'Belum ada pengajuan SK'
+        : jenisDokumenView === 'kontrak_guru'
+          ? 'Belum ada pengajuan Kontrak Guru'
+          : 'Belum ada pengajuan dokumen';
+    const emptyDescription = jenisDokumenView
+        ? `Pengajuan ${jenisDokumenView === 'sk' ? 'SK' : 'Kontrak Guru'} yang masuk akan tampil di sini.`
+        : 'Pengajuan yang masuk akan tampil di sini.';
 
     function handleDelete() {
         if (!deleting) return;
@@ -92,21 +101,16 @@ export default function PengajuanIndex({
                 )}
             </PageHeader>
 
-            <div className="flex flex-wrap gap-2">
-                {tabs.map((item) => (
-                    <Button
-                        key={item}
-                        variant={tab === item ? 'secondary' : 'outline'}
-                        size="sm"
-                        onClick={() => applyFilter(indexUrl, { ...filters, tab: item })}
-                    >
-                        {tabLabels[item] ?? item}
-                        <span className="ml-1 text-muted-foreground">{tabCounts[item] ?? 0}</span>
-                    </Button>
-                ))}
-            </div>
-
             <div className="flex flex-wrap items-center gap-2">
+                <FilterSelect
+                    value={tab}
+                    onChange={(value) => applyFilter(indexUrl, { ...filters, tab: value })}
+                    placeholder="Filter pengajuan"
+                    options={tabs.map((item) => ({
+                        value: item,
+                        label: `${tabLabels[item] ?? item} (${tabCounts[item] ?? 0})`,
+                    }))}
+                />
                 <SearchInput
                     value={filters.q ?? ''}
                     onSubmit={(value) => applyFilter(indexUrl, { ...filters, q: value, tab })}
@@ -125,8 +129,8 @@ export default function PengajuanIndex({
                         <div className="p-6">
                             <EmptyState
                                 icon={FilePlus2}
-                                title="Belum ada pengajuan dokumen"
-                                description="Pengajuan yang masuk akan tampil di sini."
+                                title={emptyTitle}
+                                description={emptyDescription}
                             />
                         </div>
                     ) : (

@@ -4,7 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganizationalUnit;
 use App\Models\Concerns\CanBeArchived;
-use Illuminate\Database\Eloquent\Builder;
+use App\Support\DocumentWorkflowRules;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -38,9 +38,12 @@ class SuratKeluar extends Model
         'unit_id',
         'tujuan_unit_id',
         'penerima_karyawan_id',
+        'penerima_user_id',
         'penerima_nama',
         'penerima_nip',
         'penerima_role',
+        'signed_by',
+        'signed_at',
         'archived_at',
     ];
 
@@ -50,6 +53,7 @@ class SuratKeluar extends Model
             'tanggal_surat' => 'date',
             'template_data' => 'array',
             'archived_at' => 'datetime',
+            'signed_at' => 'datetime',
         ];
     }
 
@@ -63,14 +67,19 @@ class SuratKeluar extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function penerima(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'penerima_user_id');
+    }
+
+    public function signedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'signed_by');
+    }
+
     public function tujuanUnit(): BelongsTo
     {
         return $this->belongsTo(OrganizationalUnit::class, 'tujuan_unit_id');
-    }
-
-    public function suratMasukTujuan(): HasOne
-    {
-        return $this->hasOne(SuratMasuk::class, 'surat_keluar_id');
     }
 
     public function pengajuan(): HasOne
@@ -88,15 +97,8 @@ class SuratKeluar extends Model
     {
         $user = auth()->user();
 
-        if (
-            $user
-            && $user->hasRole(User::ROLE_ADMIN, User::ROLE_PIMPINAN)
-            && (int) $user->unit_id === OrganizationalUnit::foundationId()
-        ) {
-            $query = $this->newQueryWithoutScopes()
-                ->where(fn (Builder $builder) => $builder
-                    ->where('unit_id', $user->unit_id)
-                    ->orWhereIn('jenis_dokumen', ['sk', 'kontrak_guru']));
+        if ($user) {
+            $query = app(DocumentWorkflowRules::class)->visibleOutgoingLetters($user);
         }
 
         return parent::resolveRouteBindingQuery($query, $value, $field);

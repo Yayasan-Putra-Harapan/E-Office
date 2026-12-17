@@ -130,7 +130,7 @@ export default function PengaturanIndex({ pengaturan }: PengaturanIndexProps) {
                             label="Logo Instansi"
                             htmlFor="logo"
                             error={errorMessage(errors.logo)}
-                            hint="PNG/JPG/WEBP, maks 2 MB. Kosongkan jika tidak memakai logo."
+                            hint="Logo ini tampil pada kop surat dan identitas unit di sidebar. PNG/JPG/WEBP, maks 2 MB."
                             className="space-y-1.5 sm:col-span-2"
                         >
                             <div className="flex flex-wrap items-center gap-3">

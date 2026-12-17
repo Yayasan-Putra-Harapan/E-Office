@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\KlasifikasiSurat;
+use App\Models\Disposisi;
 use App\Models\SuratMasuk;
 use App\Models\User;
 use App\Notifications\AppNotification;
@@ -23,7 +24,7 @@ class SuratMasukController extends Controller
     public function index(Request $request): Response
     {
         $filters = $request->only(['q', 'status', 'klasifikasi_id', 'sifat']);
-        $visibleIncoming = fn () => SuratMasuk::query()
+        $visibleIncoming = fn () => app(DocumentWorkflowRules::class)->visibleIncomingLetters($request->user())
             ->when(
                 ! $request->user()->isAdmin(),
                 fn ($query) => $query->whereDoesntHave('suratKeluar', fn ($outgoing) => $outgoing
@@ -81,7 +82,7 @@ class SuratMasukController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $this->validated($request);
+        $data = $this->validated($request, true);
 
         $data['nomor_agenda'] = $this->generateNomorAgenda();
         $data['user_id'] = $request->user()->id;
@@ -92,7 +93,7 @@ class SuratMasukController extends Controller
         unset($data['lampiran']);
 
         if ($request->hasFile('lampiran')) {
-            $data['lampiran'] = StoreUpload::public($request->file('lampiran'), 'lampiran/surat-masuk');
+            $data['lampiran'] = StoreUpload::document($request->file('lampiran'), 'lampiran/surat-masuk');
         }
 
         $surat = SuratMasuk::create($data);
@@ -121,7 +122,21 @@ class SuratMasukController extends Controller
 
     public function show(Request $request, SuratMasuk $surat): Response
     {
-        $surat->load(['klasifikasi', 'user', 'suratKeluar', 'disposisi.dariUser', 'disposisi.kepadaUser', 'workflowHistory.actor']);
+        abort_unless(
+            app(DocumentWorkflowRules::class)->canViewIncoming($request->user(), $surat),
+            403,
+            'Surat masuk ini tidak ditujukan kepada Anda.',
+        );
+        $surat->load(['klasifikasi', 'user', 'suratKeluar', 'workflowHistory.actor']);
+        $disposisiQuery = Disposisi::withoutGlobalScope('organizational_unit')
+            ->with(['dariUser', 'kepadaUser'])
+            ->where('surat_masuk_id', $surat->id);
+
+        if ($request->user()->isStaf()) {
+            $disposisiQuery->where('kepada_user_id', $request->user()->id);
+        }
+
+        $surat->setRelation('disposisi', $disposisiQuery->latest()->get());
         $employmentDelivery = in_array($surat->suratKeluar?->jenis_dokumen, [
             DocumentWorkflowRules::TYPE_SK,
             DocumentWorkflowRules::TYPE_KONTRAK_GURU,
@@ -148,6 +163,17 @@ class SuratMasukController extends Controller
                 'status_label' => $surat->statusLabel(),
                 'is_archived' => $surat->isArsip(),
                 'is_employment_delivery' => $employmentDelivery,
+                'can_transition' => ! $employmentDelivery
+                    && ! $surat->isArsip()
+                    && (
+                        ($request->user()->isAdmin()
+                            && (int) $request->user()->unit_id === (int) $surat->unit_id)
+                        || ($request->user()->isPimpinan()
+                            && (
+                                (int) $request->user()->unit_id === (int) $surat->unit_id
+                                || app(DocumentWorkflowRules::class)->isFoundationLeader($request->user())
+                            ))
+                    ),
                 'penerima' => $employmentDelivery ? [
                     'nama' => $surat->penerima_nama,
                     'nip' => $surat->penerima_nip,
@@ -158,7 +184,7 @@ class SuratMasukController extends Controller
                     && (int) $request->user()->unit_id === (int) $surat->unit_id
                     && ! $surat->isArsip(),
                 'lampiran' => $surat->lampiran ? [
-                    'url' => url('/storage/'.$surat->lampiran),
+                    'url' => route('documents.attachment', ['jenis' => 'surat_masuk', 'id' => $surat->id]),
                     'nama' => basename($surat->lampiran),
                 ] : null,
                 'klasifikasi' => $surat->klasifikasi,
@@ -169,6 +195,7 @@ class SuratMasukController extends Controller
                     'dari' => $d->dariUser->name,
                     'kepada' => $d->kepadaUser->name,
                     'catatan' => $d->catatan,
+                    'catatan_tindak_lanjut' => $d->catatan_tindak_lanjut,
                     'sifat' => $d->sifat,
                     'batas_waktu' => $d->batas_waktu?->format('d M Y'),
                     'status' => $d->status,
@@ -184,13 +211,16 @@ class SuratMasukController extends Controller
                     'created_at' => $history->created_at->format('d M Y H:i'),
                 ])->values(),
             ],
-            'petugas' => User::query()
-                ->where('unit_id', $request->user()->unit_id)
-                ->whereIn('role', [User::ROLE_PIMPINAN, User::ROLE_STAF])
-                ->orderBy('name')
-                ->get(['id', 'name', 'role', 'jabatan']),
+            'petugas' => $request->user()->isPimpinan()
+                ? $this->dispositionRecipients($request->user())
+                : [],
             'canDisposisi' => ! $employmentDelivery
-                && $request->user()->hasRole(User::ROLE_ADMIN, User::ROLE_PIMPINAN),
+                && $request->user()->isPimpinan()
+                && (
+                    app(DocumentWorkflowRules::class)->isFoundationLeader($request->user())
+                    || (int) $request->user()->unit_id === (int) $surat->unit_id
+                )
+                && ! $surat->isArsip(),
         ]);
     }
 
@@ -208,7 +238,7 @@ class SuratMasukController extends Controller
                 'tanggal_diterima' => $surat->tanggal_diterima->format('Y-m-d'),
                 'klasifikasi_id' => $surat->klasifikasi_id,
                 'lampiran' => $surat->lampiran ? [
-                    'url' => url('/storage/'.$surat->lampiran),
+                    'url' => route('documents.attachment', ['jenis' => 'surat_masuk', 'id' => $surat->id]),
                     'nama' => basename($surat->lampiran),
                 ] : null,
             ],
@@ -220,15 +250,15 @@ class SuratMasukController extends Controller
     {
         $this->authorizeSurat($request, $surat);
 
-        $data = $this->validated($request);
+        $data = $this->validated($request, ! $surat->lampiran);
 
         unset($data['lampiran']);
 
         if ($request->hasFile('lampiran')) {
             if ($surat->lampiran) {
-                Storage::disk('public')->delete($surat->lampiran);
+                Storage::disk('documents')->delete($surat->lampiran);
             }
-            $data['lampiran'] = StoreUpload::public($request->file('lampiran'), 'lampiran/surat-masuk');
+            $data['lampiran'] = StoreUpload::document($request->file('lampiran'), 'lampiran/surat-masuk');
         }
 
         $surat->update($data);
@@ -257,7 +287,7 @@ class SuratMasukController extends Controller
             abort_unless($data['event'] === 'teruskan', 422, 'SK/Kontrak Guru hanya dapat ditindaklanjuti dengan meneruskannya kepada penerima.');
             abort_unless($surat->penerima_karyawan_id, 422, 'Dokumen ini belum memiliki data penerima karyawan.');
         } else {
-            $this->authorizeSurat($request, $surat);
+            $this->authorizeTransition($request, $surat);
             abort_unless($data['event'] !== 'teruskan', 422, 'Event penerusan hanya berlaku untuk SK/Kontrak Guru.');
         }
 
@@ -300,7 +330,7 @@ class SuratMasukController extends Controller
         $this->authorizeSurat($request, $surat);
 
         if ($surat->lampiran) {
-            Storage::disk('public')->delete($surat->lampiran);
+            Storage::disk('documents')->delete($surat->lampiran);
         }
 
         $surat->delete();
@@ -311,7 +341,7 @@ class SuratMasukController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function validated(Request $request): array
+    private function validated(Request $request, bool $lampiranRequired): array
     {
         return $request->validate([
             'tanggal_surat' => ['required', 'date'],
@@ -324,8 +354,45 @@ class SuratMasukController extends Controller
                 Rule::exists('klasifikasi_surat', 'id')->where('unit_id', $request->user()->unit_id),
             ],
             'sifat' => ['required', Rule::in(['biasa', 'penting', 'segera'])],
-            'lampiran' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx', 'max:5120'],
+            'lampiran' => [
+                $lampiranRequired ? 'required' : 'nullable',
+                'file',
+                'mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx',
+                'max:5120',
+            ],
         ]);
+    }
+
+    private function dispositionRecipients(User $user)
+    {
+        $query = User::query()->with('organizationalUnit:id,name');
+
+        if ((int) $user->unit_id === \App\Models\OrganizationalUnit::foundationId()) {
+            $query->where(function ($builder) use ($user): void {
+                $builder->where(function ($staff) use ($user): void {
+                    $staff->where('unit_id', $user->unit_id)
+                        ->where('role', User::ROLE_STAF);
+                })->orWhere(function ($leaders): void {
+                    $leaders->where('role', User::ROLE_PIMPINAN)
+                        ->whereHas('organizationalUnit', fn ($unit) => $unit
+                            ->whereNotNull('parent_id'));
+                });
+            });
+        } else {
+            $query->where('unit_id', $user->unit_id)
+                ->where('role', User::ROLE_STAF);
+        }
+
+        return $query
+            ->orderBy('name')
+            ->get(['id', 'name', 'role', 'jabatan', 'unit_id'])
+            ->map(fn (User $recipient) => [
+                'id' => $recipient->id,
+                'name' => $recipient->name,
+                'role' => $recipient->role,
+                'jabatan' => $recipient->jabatan,
+                'unit_name' => $recipient->organizationalUnit?->name,
+            ]);
     }
 
     private function generateNomorAgenda(): string
@@ -352,6 +419,24 @@ class SuratMasukController extends Controller
             ], true),
             403,
             'Dokumen SK/Kontrak Guru tidak dapat diedit dari menu Surat Masuk; gunakan tindakan penerusan.',
+        );
+    }
+
+    private function authorizeTransition(Request $request, SuratMasuk $surat): void
+    {
+        $user = $request->user();
+        $rules = app(DocumentWorkflowRules::class);
+        $isAdminForUnit = $user->isAdmin() && (int) $user->unit_id === (int) $surat->unit_id;
+        $isResponsibleLeader = $user->isPimpinan()
+            && (
+                (int) $user->unit_id === (int) $surat->unit_id
+                || $rules->isFoundationLeader($user)
+            );
+
+        abort_unless(
+            $isAdminForUnit || $isResponsibleLeader,
+            403,
+            'Hanya Admin unit pemilik atau Pimpinan yang berwenang dapat mengubah status surat masuk.',
         );
     }
 

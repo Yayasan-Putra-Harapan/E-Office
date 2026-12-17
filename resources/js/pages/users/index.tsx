@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Loader2, Pencil, Plus, Trash2, UserRound } from 'lucide-react';
 import { AppShell } from '@/components/app-shell';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -164,7 +164,9 @@ function UserDialog({
                         htmlFor="password"
                         required={!item}
                         error={errorMessage(errors.password)}
-                        hint={item ? 'Kosongkan jika tidak ingin mengubah password.' : 'Minimal 8 karakter.'}
+                        hint={item
+                            ? 'Kosongkan jika tidak ingin mengubah password. Password baru: minimal 8 karakter, huruf besar-kecil, angka, dan simbol.'
+                            : 'Minimal 8 karakter dengan huruf besar, huruf kecil, angka, dan simbol.'}
                     >
                         <Input
                             id="password"
@@ -276,6 +278,11 @@ export default function UsersIndex({ users, filters, canAssignUnitAdmins, units 
                     ? 'Yayasan menetapkan Admin unit di halaman ini. Admin unit mengelola akun Staf dan Pimpinan di unitnya.'
                     : `Atur akun Staf, Pimpinan, dan Waka untuk unit ${auth.user?.unit_name ?? 'Anda'} saja.`}
             >
+                {canAssignUnitAdmins && (
+                    <Button asChild size="sm" variant="outline">
+                        <Link href="/users/mdm-sync">Sinkron dari MDM</Link>
+                    </Button>
+                )}
                 <Button size="sm" onClick={openCreate}>
                     <Plus />
                     Tambah Pengguna

@@ -41,8 +41,24 @@ class OrganizationalUnitTest extends TestCase
         ]);
     }
 
+    public function test_sidebar_uses_the_logo_configured_for_the_users_unit(): void
+    {
+        $paud = OrganizationalUnit::where('slug', 'paud')->firstOrFail();
+        $admin = $this->makeUser(User::ROLE_ADMIN, 'logo-paud@test.local', $paud->id);
+        $logoPath = 'logo/paud/logo.png';
+
+        Pengaturan::current($paud->id)->update(['logo' => $logoPath]);
+
+        $this->actingAs($admin)
+            ->get('/dashboard')
+            ->assertInertia(fn ($page) => $page
+                ->where('auth.user.unit_slug', 'paud')
+                ->where('auth.user.unit_logo_url', url('/storage/'.$logoPath)));
+    }
+
     public function test_units_are_seeded_under_foundation_and_users_are_scoped_to_their_unit(): void
     {
+        Storage::fake('documents');
         $foundation = OrganizationalUnit::where('slug', 'yayasan')->firstOrFail();
         $paud = OrganizationalUnit::where('slug', 'paud')->firstOrFail();
         $foundationAdmin = $this->makeUser(User::ROLE_ADMIN, 'foundation-admin@test.local');
@@ -61,6 +77,7 @@ class OrganizationalUnitTest extends TestCase
             'perihal' => 'Surat Yayasan',
             'klasifikasi_id' => $klasifikasi->id,
             'sifat' => 'biasa',
+            'lampiran' => UploadedFile::fake()->create('scan-yayasan.pdf', 1, 'application/pdf'),
         ])->assertRedirect();
 
         $foundationSurat = SuratMasuk::where('unit_id', $foundation->id)->firstOrFail();
@@ -111,6 +128,7 @@ class OrganizationalUnitTest extends TestCase
             'perihal' => 'Surat PAUD',
             'klasifikasi_id' => $paudKlasifikasi->id,
             'sifat' => 'biasa',
+            'lampiran' => UploadedFile::fake()->create('scan-paud.pdf', 1, 'application/pdf'),
         ])->assertRedirect();
 
         $paudSurat = SuratMasuk::where('unit_id', $paud->id)->firstOrFail();
@@ -119,6 +137,7 @@ class OrganizationalUnitTest extends TestCase
 
     public function test_completed_incoming_outgoing_and_requests_are_automatically_archived_per_unit(): void
     {
+        Storage::fake('documents');
         $admin = $this->makeUser(User::ROLE_ADMIN, 'admin@test.local');
         $staf = $this->makeUser(User::ROLE_STAF, 'staf@test.local');
         $pimpinan = $this->makeUser(User::ROLE_PIMPINAN, 'pimpinan@test.local');
@@ -132,6 +151,7 @@ class OrganizationalUnitTest extends TestCase
             'klasifikasi_id' => $klasifikasi->id,
             'sifat' => 'biasa',
             'status' => 'selesai',
+            'lampiran' => UploadedFile::fake()->create('scan-selesai.pdf', 1, 'application/pdf'),
         ])->assertRedirect();
 
         $suratMasuk = SuratMasuk::firstOrFail();
@@ -158,7 +178,6 @@ class OrganizationalUnitTest extends TestCase
         $this->actingAs($pimpinan)->post("/pengajuan/{$suratKeluarPengajuan->id}/periksa", [
             'keputusan' => 'setujui',
         ])->assertRedirect();
-        $this->actingAs($admin)->post("/pengajuan/{$suratKeluarPengajuan->id}/selesai")->assertRedirect();
         $suratKeluar->refresh();
         $this->assertNotNull($suratKeluar->archived_at);
 
@@ -182,7 +201,6 @@ class OrganizationalUnitTest extends TestCase
         $this->actingAs($pimpinan)->post("/pengajuan/{$pengajuan->id}/periksa", [
             'keputusan' => 'setujui',
         ])->assertRedirect();
-        $this->actingAs($admin)->post("/pengajuan/{$pengajuan->id}/selesai")->assertRedirect();
 
         $pengajuan->refresh();
         $suratKeluarPengajuan = SuratKeluar::findOrFail($pengajuan->surat_keluar_id);
@@ -235,7 +253,7 @@ class OrganizationalUnitTest extends TestCase
             'unit_id' => $paud->id,
             'name' => 'Admin PAUD',
             'email' => 'admin-paud@test.local',
-            'password' => 'password123',
+            'password' => 'Password123!',
             'role' => User::ROLE_ADMIN,
             'jabatan' => 'Administrator PAUD',
         ])->assertRedirect();
@@ -254,7 +272,7 @@ class OrganizationalUnitTest extends TestCase
             'unit_id' => $paud->id,
             'name' => 'Admin Duplikat',
             'email' => 'admin-duplikat@test.local',
-            'password' => 'password123',
+            'password' => 'Password123!',
             'role' => User::ROLE_ADMIN,
         ])->assertSessionHasErrors('unit_id');
         $this->actingAs($foundationAdmin)->put("/users/{$unitAdmin->id}", [
@@ -267,19 +285,19 @@ class OrganizationalUnitTest extends TestCase
         $this->actingAs($unitAdmin)->post('/users', [
             'name' => 'Staf PAUD',
             'email' => 'staf-paud@test.local',
-            'password' => 'password123',
+            'password' => 'Password123!',
             'role' => User::ROLE_STAF,
         ])->assertRedirect();
         $this->actingAs($unitAdmin)->post('/users', [
             'name' => 'Pimpinan PAUD',
             'email' => 'pimpinan-paud@test.local',
-            'password' => 'password123',
+            'password' => 'Password123!',
             'role' => User::ROLE_PIMPINAN,
         ])->assertRedirect();
         $this->actingAs($unitAdmin)->post('/users', [
             'name' => 'Admin Tambahan',
             'email' => 'admin-tambahan@test.local',
-            'password' => 'password123',
+            'password' => 'Password123!',
             'role' => User::ROLE_ADMIN,
         ])->assertSessionHasErrors('role');
 
@@ -302,70 +320,37 @@ class OrganizationalUnitTest extends TestCase
         $this->assertSame($foundation->id, $foundationAdmin->unit_id);
     }
 
-    public function test_database_seeder_creates_classifications_and_role_accounts_for_every_unit(): void
+    public function test_database_seeder_creates_classifications_and_only_the_bootstrap_foundation_admin(): void
     {
         $foundation = OrganizationalUnit::where('slug', 'yayasan')->firstOrFail();
-        User::create([
-            'name' => 'Kepala Kantor',
-            'email' => 'pimpinan@surat.test',
-            'password' => Hash::make('existing-password'),
-            'role' => User::ROLE_PIMPINAN,
-            'jabatan' => 'Kepala Kantor',
-            'unit_id' => $foundation->id,
-        ]);
+        config()->set('app.seed_tu_password', 'YayasanPassword123!');
 
         $this->seed(DatabaseSeeder::class);
         $this->seed(DatabaseSeeder::class);
 
         foreach (OrganizationalUnit::all() as $unit) {
-            $this->assertSame(7, KlasifikasiSurat::where('unit_id', $unit->id)->count());
-
-            $emailsByRole = $unit->slug === 'yayasan'
-                ? [
-                    User::ROLE_ADMIN => 'admin@surat.test',
-                    User::ROLE_PIMPINAN => 'pimpinan@surat.test',
-                    User::ROLE_STAF => 'staf@surat.test',
-                ]
-                : [
-                    User::ROLE_ADMIN => "tu.{$unit->slug}@surat.test",
-                    User::ROLE_PIMPINAN => "pimpinan.{$unit->slug}@surat.test",
-                    User::ROLE_STAF => "staf.{$unit->slug}@surat.test",
-                ];
-
-            foreach ($emailsByRole as $role => $email) {
-                $this->assertDatabaseHas('users', [
-                    'email' => $email,
-                    'unit_id' => $unit->id,
-                    'role' => $role,
-                ]);
-            }
+            $expectedClassifications = $unit->slug === 'yayasan' ? 9 : 8;
+            $this->assertSame($expectedClassifications, KlasifikasiSurat::where('unit_id', $unit->id)->count());
         }
 
         $this->assertDatabaseHas('users', [
-            'email' => 'admin@surat.test',
+            'email' => 'tu@putraharapan.my.id',
             'name' => 'Tata Usaha Yayasan',
             'jabatan' => 'Tata Usaha Yayasan',
             'unit_id' => $foundation->id,
             'role' => User::ROLE_ADMIN,
         ]);
-        $this->assertDatabaseHas('users', [
-            'email' => 'pimpinan@surat.test',
-            'name' => 'Ketua Yayasan',
-            'jabatan' => 'Ketua Yayasan',
-            'unit_id' => $foundation->id,
-            'role' => User::ROLE_PIMPINAN,
-        ]);
+        $this->assertSame(1, User::count());
         $this->assertTrue(Hash::check(
-            'existing-password',
-            User::where('email', 'pimpinan@surat.test')->value('password'),
+            'YayasanPassword123!',
+            User::where('email', 'tu@putraharapan.my.id')->value('password'),
         ));
-        $this->assertSame(19, User::count());
     }
 
     public function test_sent_inter_unit_letter_is_delivered_once_to_recipient_incoming_and_notified(): void
     {
         Notification::fake();
-        Storage::fake('public');
+        Storage::fake('documents');
 
         $paud = OrganizationalUnit::where('slug', 'paud')->firstOrFail();
         $tk = OrganizationalUnit::where('slug', 'tk')->firstOrFail();
@@ -402,7 +387,6 @@ class OrganizationalUnitTest extends TestCase
         $this->actingAs($senderLeader)->post("/pengajuan/{$pengajuan->id}/periksa", [
             'keputusan' => 'setujui',
         ])->assertRedirect();
-        $this->actingAs($senderAdmin)->post("/pengajuan/{$pengajuan->id}/selesai")->assertRedirect();
 
         $suratKeluar->refresh();
         $suratMasuk = SuratMasuk::withoutGlobalScope('organizational_unit')
@@ -417,7 +401,7 @@ class OrganizationalUnitTest extends TestCase
         $this->assertSame($suratKeluar->nomor_surat, $suratMasuk->nomor_surat_asal);
         $this->assertSame('Undangan Rapat Antarunit', $suratMasuk->perihal);
         $this->assertSame('diterima', $suratMasuk->status);
-        Storage::disk('public')->assertExists($suratMasuk->lampiran);
+        Storage::disk('documents')->assertExists($suratMasuk->lampiran);
 
         Notification::assertSentTo($recipientAdmin, AppNotification::class, fn (AppNotification $notification) => $notification->judul === 'Surat Antar Unit Baru'
         );
@@ -435,10 +419,10 @@ class OrganizationalUnitTest extends TestCase
             SuratMasuk::withoutGlobalScope('organizational_unit')->where('surat_keluar_id', $suratKeluar->id)->count(),
         );
         $this->actingAs($senderAdmin)->delete("/surat-keluar/{$suratKeluar->id}")
-            ->assertStatus(422);
+            ->assertForbidden();
     }
 
-    public function test_request_keeps_unit_routing_until_admin_finishes_and_sends_letter(): void
+    public function test_request_is_delivered_to_the_recipient_unit_after_pimpinan_approval(): void
     {
         Notification::fake();
 
@@ -483,7 +467,6 @@ class OrganizationalUnitTest extends TestCase
         $this->actingAs($leader)->post("/pengajuan/{$pengajuan->id}/periksa", [
             'keputusan' => 'setujui',
         ])->assertRedirect();
-        $this->actingAs($admin)->post("/pengajuan/{$pengajuan->id}/selesai")->assertRedirect();
 
         $outgoing = SuratKeluar::withoutGlobalScope('organizational_unit')->findOrFail($pengajuan->surat_keluar_id);
         $incoming = SuratMasuk::withoutGlobalScope('organizational_unit')
@@ -523,9 +506,7 @@ class OrganizationalUnitTest extends TestCase
         $this->actingAs($senderAdmin)->post("/surat-keluar/{$suratKeluar->id}/ajukan")->assertRedirect();
         $this->actingAs($senderLeader)->post("/pengajuan/{$pengajuan->id}/periksa", [
             'keputusan' => 'setujui',
-        ])->assertRedirect();
-        $this->actingAs($senderAdmin)->post("/pengajuan/{$pengajuan->id}/selesai")
-            ->assertSessionHasErrors('tujuan_unit_id');
+        ])->assertSessionHasErrors('tujuan_unit_id');
 
         $this->assertSame(1, SuratKeluar::withoutGlobalScope('organizational_unit')->count());
         $this->assertSame(0, SuratMasuk::withoutGlobalScope('organizational_unit')->count());
@@ -538,16 +519,9 @@ class OrganizationalUnitTest extends TestCase
         $foundationAdmin = $this->makeUser(User::ROLE_ADMIN, 'employment-foundation-admin@test.local', $foundation->id);
         $paudAdmin = $this->makeUser(User::ROLE_ADMIN, 'employment-paud-admin@test.local', $paud->id);
         $paudStaff = $this->makeUser(User::ROLE_STAF, 'employment-paud-staff@test.local', $paud->id);
-        $foundationClassification = KlasifikasiSurat::create([
-            'unit_id' => $foundation->id,
-            'kode' => 'SK',
-            'nama' => 'Kepegawaian',
-        ]);
-        KlasifikasiSurat::create([
-            'unit_id' => $paud->id,
-            'kode' => 'SK',
-            'nama' => 'Kepegawaian',
-        ]);
+        $foundationClassification = KlasifikasiSurat::where('unit_id', $foundation->id)
+            ->where('kode', 'SK')
+            ->firstOrFail();
 
         $this->actingAs($paudStaff)->post('/pengajuan', [
             'tujuan' => 'Guru PAUD',
@@ -565,6 +539,7 @@ class OrganizationalUnitTest extends TestCase
         $this->actingAs($foundationAdmin)->post('/sk', [
             'tujuan_unit_id' => $paud->id,
             'perihal' => 'Surat Keputusan Pengangkatan',
+            'template_sk' => 'sk-dasar',
             'klasifikasi_id' => $foundationClassification->id,
             'sifat' => 'penting',
         ])->assertRedirect();

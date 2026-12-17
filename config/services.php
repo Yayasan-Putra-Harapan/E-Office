@@ -25,6 +25,7 @@ return [
     'gevano' => [
         'url' => env('GEVANO_API_URL'),
         'token' => env('GEVANO_API_TOKEN'),
+        'ca_bundle' => env('GEVANO_API_CA_BUNDLE'),
     ],
 
     'ses' => [

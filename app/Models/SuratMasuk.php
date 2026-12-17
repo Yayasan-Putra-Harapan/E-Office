@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganizationalUnit;
 use App\Models\Concerns\CanBeArchived;
+use App\Support\DocumentWorkflowRules;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -70,6 +71,17 @@ class SuratMasuk extends Model
     public function workflowHistory(): MorphMany
     {
         return $this->morphMany(DocumentWorkflowHistory::class, 'document')->latest();
+    }
+
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        $user = auth()->user();
+
+        if ($user) {
+            $query = app(DocumentWorkflowRules::class)->visibleIncomingLetters($user);
+        }
+
+        return parent::resolveRouteBindingQuery($query, $value, $field);
     }
 
     public function statusLabel(): string

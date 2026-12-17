@@ -5,22 +5,19 @@ interface StatCardProps {
     title: string;
     value: string | number;
     icon: React.ComponentType<{ className?: string }>;
-    description?: string;
 }
 
-export function StatCard({ title, value, icon: Icon, description }: StatCardProps) {
+export function StatCard({ title, value, icon: Icon }: StatCardProps) {
     return (
-        <Card className="relative overflow-hidden border-border/70 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
-            <span aria-hidden="true" className="absolute inset-y-4 left-0 w-1 rounded-full bg-primary/70" />
+        <Card className="group h-full border-border/70 shadow-sm transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md">
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
-                <span className="rounded-xl bg-primary/10 p-2 text-primary ring-1 ring-primary/15">
-                    <Icon className="size-4" />
+                <CardTitle className="max-w-[9rem] text-xs leading-tight font-medium text-muted-foreground sm:text-sm">{title}</CardTitle>
+                <span className="rounded-lg bg-primary/10 p-1.5 text-primary transition-transform duration-200 group-hover:scale-105 sm:p-2">
+                    <Icon className="size-4" aria-hidden="true" />
                 </span>
             </CardHeader>
-            <CardContent className="pt-0">
-                <div className="text-3xl font-semibold tracking-tight tabular-nums">{value}</div>
-                {description && <p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>}
+            <CardContent className="pt-0 pb-4">
+                <div className="text-2xl font-semibold tracking-tight tabular-nums text-foreground sm:text-3xl">{value}</div>
             </CardContent>
         </Card>
     );

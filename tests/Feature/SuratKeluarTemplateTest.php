@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\KlasifikasiSurat;
+use App\Models\OrganizationalUnit;
 use App\Models\PengajuanSurat;
 use App\Models\Pengaturan;
 use App\Models\SuratKeluar;
 use App\Models\TemplateSurat;
 use App\Models\User;
+use App\Support\DocumentWorkflowRules;
+use App\Support\OutgoingLetterNumber;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -15,6 +18,19 @@ use Tests\TestCase;
 class SuratKeluarTemplateTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_nomor_surat_memakai_kode_unit_dan_format_khusus_yayasan(): void
+    {
+        $numbers = app(OutgoingLetterNumber::class);
+        $foundationId = OrganizationalUnit::foundationId();
+        $paudId = OrganizationalUnit::where('slug', 'paud')->value('id');
+        $year = now()->year;
+
+        $this->assertSame('YYS/001/'.$year, $numbers->generate($foundationId, DocumentWorkflowRules::TYPE_SURAT));
+        $this->assertSame('YYS/SK/001/'.$year, $numbers->generate($foundationId, DocumentWorkflowRules::TYPE_SK));
+        $this->assertSame('YYS/KG/001/'.$year, $numbers->generate($foundationId, DocumentWorkflowRules::TYPE_KONTRAK_GURU));
+        $this->assertSame('PAUD/001/'.$year, $numbers->generate((int) $paudId, DocumentWorkflowRules::TYPE_SURAT));
+    }
 
     private function makeUser(string $role, string $email): User
     {
@@ -266,5 +282,15 @@ class SuratKeluarTemplateTest extends TestCase
         $this->assertSame('permohonan', $surat->template);
         $this->assertNotNull($surat->penandatangan_nama);
         $this->assertNotNull($surat->tempat_surat);
+    }
+
+    public function test_admin_unit_non_yayasan_tidak_dapat_membuat_sk(): void
+    {
+        $unit = OrganizationalUnit::where('slug', 'paud')->firstOrFail();
+        $admin = $this->makeUser(User::ROLE_ADMIN, 'admin.paud.sk@test.local');
+        $admin->update(['unit_id' => $unit->id]);
+        $this->actingAs($admin)->get('/sk/create')->assertForbidden();
+        $this->actingAs($admin)->get('/sk')->assertForbidden();
+        $this->actingAs($admin)->post('/sk/dokumen', [])->assertForbidden();
     }
 }

@@ -24,6 +24,7 @@ export interface SuratKeluarFormData {
     jumlah_lampiran: string;
     template: string;
     details: Record<string, string>;
+    penerima_user_id: string | null;
     klasifikasi_id: string;
     sifat: string;
     status?: string;
@@ -37,12 +38,14 @@ interface SuratKeluarFormProps {
     klasifikasi: KlasifikasiOption[];
     unitTujuan: { id: number; name: string }[];
     templates: SuratTemplate[];
+    penerimaOptions?: { id: number; name: string; unit_id: number; unit_name: string | null }[];
     signatory?: { nama: string; jabatan: string; nip: string | null };
     initial?: Partial<SuratKeluarFormData>;
     existingLampiran?: { url: string; nama: string } | null;
     submitUrl: string;
     method: 'post' | 'put';
     submitLabel: string;
+    documentType?: string;
 }
 
 const sifatOptions = [
@@ -55,14 +58,19 @@ export function SuratKeluarForm({
     klasifikasi,
     unitTujuan,
     templates,
+    penerimaOptions = [],
     signatory,
     initial,
     existingLampiran,
     submitUrl,
     method,
     submitLabel,
+    documentType = 'surat',
 }: SuratKeluarFormProps) {
     const alreadyDelivered = initial?.status === 'dikirim' && Boolean(initial.tujuan_unit_id);
+    const isSk = documentType === 'sk';
+    const isContract = documentType === 'kontrak_guru';
+    const isEmploymentDocument = isSk || isContract;
     const { data, setData, post, transform, processing, errors } = useForm<SuratKeluarFormData>({
         tanggal_surat: initial?.tanggal_surat ?? new Date().toISOString().slice(0, 10),
         tempat_surat: initial?.tempat_surat ?? '',
@@ -72,6 +80,7 @@ export function SuratKeluarForm({
         jumlah_lampiran: initial?.jumlah_lampiran ?? '',
         template: initial?.template ?? 'umum',
         details: initial?.details ?? {},
+        penerima_user_id: initial?.penerima_user_id ?? '',
         klasifikasi_id: initial?.klasifikasi_id ?? '',
         sifat: initial?.sifat ?? 'biasa',
         penandatangan_nama: initial?.penandatangan_nama ?? '',
@@ -100,6 +109,9 @@ export function SuratKeluarForm({
 
     const selectedTemplate = templates.find((template) => template.value === data.template) ?? templates[0];
     const templateFields = getTemplateFields(selectedTemplate);
+    const formFields = isContract
+        ? [...new Set([...templateFields, 'tanggal_mulai', 'tanggal_berakhir'])]
+        : templateFields;
     const preview = buildTemplateBody(
         data.template,
         {
@@ -108,6 +120,9 @@ export function SuratKeluarForm({
             tanggal: formatTanggalIndo(data.tanggal_surat),
             tempat: data.tempat_surat,
             ...data.details,
+            tanggal_mulai: formatTanggalIndo(data.details.tanggal_mulai ?? ''),
+            tanggal_berakhir: formatTanggalIndo(data.details.tanggal_berakhir ?? ''),
+            unit_tujuan: unitTujuan.find((unit) => String(unit.id) === data.tujuan_unit_id)?.name ?? '',
         },
         templates,
     );
@@ -123,17 +138,14 @@ export function SuratKeluarForm({
     return (
         <form onSubmit={submit} className="space-y-4">
             <Card>
-                <CardHeader>
-                    <CardTitle>Susun Surat</CardTitle>
-                    <CardDescription>
-                        Pilih template, lengkapi detail surat, lalu simpan. Nomor surat dan isi surat dibuat otomatis.
-                    </CardDescription>
+                <CardHeader className="border-b bg-muted/20">
+                    <CardTitle>{isSk ? 'Susun SK' : isContract ? 'Susun Kontrak Guru' : 'Susun Surat'}</CardTitle>
                 </CardHeader>
                 <CardContent className="grid gap-4 sm:grid-cols-2">
                     <FormField
-                        label="Template Surat"
+                        label={isSk ? 'Template SK' : isContract ? 'Template Kontrak Guru' : 'Template Surat'}
                         error={errorMessage(errors.template)}
-                        hint="Isi surat mengikuti template. Field tambahan muncul otomatis sesuai placeholder di template."
+                        hint="Field isi mengikuti template yang dipilih."
                         className="space-y-1.5 sm:col-span-2"
                     >
                         <FormSelect
@@ -170,33 +182,61 @@ export function SuratKeluarForm({
                         />
                     </FormField>
 
-                    <FormField label="Tujuan" htmlFor="tujuan" required error={errorMessage(errors.tujuan)}>
-                        <Input
-                            id="tujuan"
-                            value={data.tujuan}
-                            onChange={(event) => setData('tujuan', event.target.value)}
-                            placeholder="cth. Dinas Kesehatan"
-                        />
-                    </FormField>
+                    {!isEmploymentDocument && (
+                        <FormField label="Tujuan" htmlFor="tujuan" required error={errorMessage(errors.tujuan)}>
+                            <Input
+                                id="tujuan"
+                                value={data.tujuan}
+                                onChange={(event) => setData('tujuan', event.target.value)}
+                                placeholder="cth. Dinas Kesehatan"
+                            />
+                        </FormField>
+                    )}
 
-                    <FormField
-                        label="Unit Tujuan"
-                        error={errorMessage(errors.tujuan_unit_id)}
-                        hint={data.tujuan_unit_id !== 'external' && alreadyDelivered
-                            ? 'Saat dikirim, surat otomatis masuk ke Surat Masuk unit tujuan.'
-                            : 'Pilih unit internal jika surat ditujukan ke unit Yayasan/sekolah lain. Kosongkan untuk tujuan luar.'}
-                    >
-                        <FormSelect
-                            value={data.tujuan_unit_id ?? 'external'}
-                            onChange={(value) => setData('tujuan_unit_id', value)}
-                            placeholder="Pilih unit tujuan"
-                            disabled={alreadyDelivered}
-                            options={[
-                                { value: 'external', label: 'Instansi luar / tidak ada' },
-                                ...unitTujuan.map((unit) => ({ value: String(unit.id), label: unit.name })),
-                            ]}
-                        />
-                    </FormField>
+                    {isEmploymentDocument && (
+                        <FormField
+                            label="Guru/Staf Penerima"
+                            required
+                            error={errorMessage(errors.penerima_user_id)}
+                            hint={`Penerima MDM dicocokkan melalui email akun lokal. Salinan ${isSk ? 'SK' : 'kontrak'} tersedia setelah disahkan.`}
+                        >
+                            <FormSelect
+                                value={data.penerima_user_id ?? ''}
+                                onChange={(value) => {
+                                    const recipient = penerimaOptions.find((item) => String(item.id) === value);
+                                    setData('penerima_user_id', value);
+                                    setData('tujuan_unit_id', recipient ? String(recipient.unit_id) : 'external');
+                                    setData('tujuan', recipient?.name ?? '');
+                                }}
+                                placeholder="Pilih akun Guru/Staf"
+                                options={penerimaOptions.map((recipient) => ({
+                                    value: String(recipient.id),
+                                    label: `${recipient.unit_name ?? 'Unit'} — ${recipient.name}`,
+                                }))}
+                            />
+                        </FormField>
+                    )}
+
+                    {!isEmploymentDocument && (
+                        <FormField
+                            label="Unit Tujuan"
+                            error={errorMessage(errors.tujuan_unit_id)}
+                            hint={data.tujuan_unit_id !== 'external' && alreadyDelivered
+                            ? 'Surat masuk ke unit tujuan saat dikirim.'
+                            : 'Pilih unit internal atau tujuan luar.'}
+                        >
+                            <FormSelect
+                                value={data.tujuan_unit_id ?? 'external'}
+                                onChange={(value) => setData('tujuan_unit_id', value)}
+                                placeholder="Pilih unit tujuan"
+                                disabled={alreadyDelivered}
+                                options={[
+                                    { value: 'external', label: 'Instansi luar / tidak ada' },
+                                    ...unitTujuan.map((unit) => ({ value: String(unit.id), label: unit.name })),
+                                ]}
+                            />
+                        </FormField>
+                    )}
 
                     <FormField label="Perihal" htmlFor="perihal" required error={errorMessage(errors.perihal)}>
                         <Input
@@ -207,14 +247,21 @@ export function SuratKeluarForm({
                         />
                     </FormField>
 
-                    <FormField label="Klasifikasi" required error={errorMessage(errors.klasifikasi_id)}>
+                    <FormField
+                        label={isContract ? 'Klasifikasi Arsip' : 'Klasifikasi'}
+                        required
+                        error={errorMessage(errors.klasifikasi_id)}
+                    >
                         <FormSelect
                             value={data.klasifikasi_id}
                             onChange={(value) => setData('klasifikasi_id', value)}
-                            placeholder="Pilih klasifikasi"
+                            placeholder={isEmploymentDocument ? (isSk ? 'SK' : 'Kontrak Guru') : 'Pilih klasifikasi'}
+                            disabled={isEmploymentDocument}
                             options={klasifikasi.map((item) => ({
                                 value: String(item.id),
-                                label: `${item.kode} — ${item.nama}`,
+                                label: isEmploymentDocument
+                                    ? (isSk ? 'SK' : 'Kontrak Guru')
+                                    : `${item.kode} — ${item.nama}`,
                             }))}
                         />
                     </FormField>
@@ -232,7 +279,6 @@ export function SuratKeluarForm({
                         label="Jumlah Lampiran"
                         htmlFor="jumlah_lampiran"
                         error={errorMessage(errors.jumlah_lampiran)}
-                        hint="cth. 1 (satu) berkas"
                     >
                         <Input
                             id="jumlah_lampiran"
@@ -242,25 +288,38 @@ export function SuratKeluarForm({
                         />
                     </FormField>
 
-                    {templateFields.map((key) => (
-                        <FormField
-                            key={key}
-                            label={humanizeTemplateField(key)}
-                            htmlFor={`detail_${key}`}
-                            error={errorMessage(errors[`details.${key}`])}
-                        >
-                            <Input
-                                id={`detail_${key}`}
-                                value={data.details[key] ?? ''}
-                                onChange={(event) => setDetail(key, event.target.value)}
-                                placeholder={humanizeTemplateField(key)}
-                            />
-                        </FormField>
-                    ))}
+                    {isContract && (
+                        <p className="text-xs text-muted-foreground sm:col-span-2">
+                            Tanggal mulai dan akhir masa berlaku wajib diisi.
+                        </p>
+                    )}
+
+                    {formFields.map((key) => {
+                        const requiredContractDate = isContract && ['tanggal_mulai', 'tanggal_berakhir'].includes(key);
+
+                        return (
+                            <FormField
+                                key={key}
+                                label={humanizeTemplateField(key)}
+                                htmlFor={`detail_${key}`}
+                                error={errorMessage(errors[`details.${key}`])}
+                                required={requiredContractDate}
+                            >
+                                <Input
+                                    id={`detail_${key}`}
+                                    type={requiredContractDate ? 'date' : 'text'}
+                                    value={data.details[key] ?? ''}
+                                    onChange={(event) => setDetail(key, event.target.value)}
+                                    placeholder={humanizeTemplateField(key)}
+                                    required={requiredContractDate}
+                                />
+                            </FormField>
+                        );
+                    })}
 
                     <FormField
                         label="Pratinjau Isi Surat"
-                        hint="Isi surat dibuat otomatis dari template dan detail di atas."
+                        hint="Dibuat dari template dan detail surat."
                         className="space-y-1.5 sm:col-span-2"
                     >
                         <div className="min-h-40 rounded-lg border bg-muted/30 p-4 font-serif text-sm leading-relaxed [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6">
@@ -280,11 +339,11 @@ export function SuratKeluarForm({
                             onChange={(event) => setData('lampiran', event.target.files?.[0] ?? null)}
                         />
                         <p className="text-xs text-muted-foreground">
-                            Format: PDF, JPG, PNG, DOC, DOCX, XLS, XLSX. Maks 5 MB.
+                            PDF, JPG, PNG, DOC, DOCX, XLS, XLSX · maks. 5 MB.
                             {existingLampiran && (
                                 <>
                                     {' '}
-                                    Lampiran saat ini:{' '}
+                                    Lampiran: {' '}
                                     <a
                                         href={existingLampiran.url}
                                         target="_blank"
@@ -293,7 +352,7 @@ export function SuratKeluarForm({
                                     >
                                         {existingLampiran.nama}
                                     </a>
-                                    . Pilih file baru untuk menggantinya.
+                                    . Pilih file baru untuk mengganti.
                                 </>
                             )}
                         </p>
@@ -302,11 +361,9 @@ export function SuratKeluarForm({
             </Card>
 
             <Card>
-                <CardHeader>
+                <CardHeader className="border-b bg-muted/20">
                     <CardTitle>Tanda Tangan & Tembusan</CardTitle>
-                    <CardDescription>
-                        Penandatangan mengikuti pimpinan unit dan tidak dapat diubah per surat.
-                    </CardDescription>
+                    <CardDescription>Penandatangan mengikuti pimpinan unit.</CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4 sm:grid-cols-2">
                     <FormField
@@ -356,18 +413,15 @@ export function SuratKeluarForm({
             <div className="rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground">
                 <div className="flex items-start gap-2">
                     <FileText className="mt-0.5 size-4 shrink-0" />
-                    <p>
-                        Setelah surat disimpan, buka detail surat lalu klik <strong>Cetak Surat</strong> untuk melihat
-                        pratinjau format resmi dan menyimpan sebagai PDF melalui dialog cetak browser.
-                    </p>
+                    <p>Cetak atau simpan sebagai PDF dari halaman detail surat.</p>
                 </div>
             </div>
 
-            <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => window.history.back()}>
+            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <Button className="w-full sm:w-auto" type="button" variant="outline" onClick={() => window.history.back()}>
                     Batal
                 </Button>
-                <Button type="submit" disabled={processing}>
+                <Button className="w-full sm:w-auto" type="submit" disabled={processing}>
                     {processing ? <Loader2 className="animate-spin" /> : <Wand2 />}
                     {submitLabel}
                 </Button>

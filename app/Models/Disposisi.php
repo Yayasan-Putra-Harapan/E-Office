@@ -17,6 +17,7 @@ class Disposisi extends Model
         'dari_user_id',
         'kepada_user_id',
         'catatan',
+        'catatan_tindak_lanjut',
         'sifat',
         'batas_waktu',
         'status',
@@ -32,7 +33,7 @@ class Disposisi extends Model
 
     public function suratMasuk(): BelongsTo
     {
-        return $this->belongsTo(SuratMasuk::class);
+        return $this->belongsTo(SuratMasuk::class)->withoutGlobalScope('organizational_unit');
     }
 
     public function dariUser(): BelongsTo
@@ -53,5 +54,19 @@ class Disposisi extends Model
             'selesai' => 'Selesai',
             default => $this->status,
         };
+    }
+
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        $user = auth()->user();
+
+        if ($user) {
+            $query = $this->newQueryWithoutScopes()
+                ->where(fn ($builder) => $builder
+                    ->where('kepada_user_id', $user->id)
+                    ->orWhere('dari_user_id', $user->id));
+        }
+
+        return parent::resolveRouteBindingQuery($query, $value, $field);
     }
 }

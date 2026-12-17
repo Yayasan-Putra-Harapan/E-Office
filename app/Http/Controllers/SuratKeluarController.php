@@ -14,6 +14,8 @@ use App\Notifications\AppNotification;
 use App\Support\DocumentWorkflowRules;
 use App\Support\DocumentWorkflowService;
 use App\Support\DocumentWorkflowStateMachine;
+use App\Support\EmploymentDocumentRecipients;
+use App\Support\OutgoingLetterNumber;
 use App\Support\StoreUpload;
 use App\Support\TemplateContent;
 use Illuminate\Http\RedirectResponse;
@@ -73,54 +75,132 @@ class SuratKeluarController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request, ?string $jenisDokumen = null): Response
     {
-        $pengaturan = Pengaturan::current();
+        $unitId = (int) $request->user()->unit_id;
+        $isSk = $jenisDokumen === DocumentWorkflowRules::TYPE_SK;
+        $isContract = $jenisDokumen === DocumentWorkflowRules::TYPE_KONTRAK_GURU;
+        $isEmploymentDocument = $isSk || $isContract;
+        abort_unless(
+            ! $isEmploymentDocument || (
+                $request->user()->isAdmin()
+                && $unitId === OrganizationalUnit::foundationId()
+            ),
+            403,
+            'SK dan Kontrak Guru hanya dapat dibuat oleh Admin Yayasan.',
+        );
+
+        $pengaturan = Pengaturan::current($unitId);
         $signatory = $pengaturan->signatory();
-        $unitId = auth()->user()->unit_id;
+        $classificationCode = $isSk ? 'SK' : ($isContract ? 'KG' : null);
+        $klasifikasi = KlasifikasiSurat::query()
+            ->when($classificationCode, fn ($query) => $query->where('kode', $classificationCode))
+            ->orderBy('kode')
+            ->get(['id', 'kode', 'nama']);
 
         return Inertia::render('surat-keluar/create', [
-            'klasifikasi' => KlasifikasiSurat::orderBy('kode')->get(['id', 'kode', 'nama']),
-            'unitTujuan' => OrganizationalUnit::where('id', '!=', $unitId)->orderBy('name')->get(['id', 'name']),
-            'templates' => TemplateSurat::options(true, 'surat'),
+            'klasifikasi' => $klasifikasi,
+            'unitTujuan' => $isEmploymentDocument
+                ? OrganizationalUnit::orderBy('name')->get(['id', 'name'])
+                : OrganizationalUnit::where('id', '!=', $unitId)->orderBy('name')->get(['id', 'name']),
+            'penerimaOptions' => $isEmploymentDocument
+                ? app(EmploymentDocumentRecipients::class)->options($isContract)
+                : [],
+            'templates' => TemplateSurat::options(true, $jenisDokumen ?? DocumentWorkflowRules::TYPE_SURAT),
             'defaults' => [
-                'template' => 'umum',
+                'template' => $isSk ? 'sk-dasar' : ($isContract ? 'kontrak-guru-dasar' : 'umum'),
                 'tempat_surat' => $pengaturan->kota,
+                'tujuan_unit_id' => null,
+                'penerima_user_id' => null,
+                'klasifikasi_id' => $isEmploymentDocument ? (string) $klasifikasi->firstOrFail()->id : null,
                 'penandatangan_nama' => $signatory['nama'],
                 'penandatangan_jabatan' => $signatory['jabatan'],
             ],
             'signatory' => $signatory,
+            'documentType' => $jenisDokumen ?? DocumentWorkflowRules::TYPE_SURAT,
+            'submitUrl' => $isSk
+                ? '/sk/dokumen'
+                : ($isContract ? '/kontrak-guru/dokumen' : '/surat-keluar'),
+            'backUrl' => $isEmploymentDocument ? ($isSk ? '/sk' : '/kontrak-guru') : '/surat-keluar',
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, ?string $jenisDokumen = null): RedirectResponse
     {
-        $data = $this->validated($request);
-        $pengaturan = Pengaturan::current();
+        $jenisDokumen ??= DocumentWorkflowRules::TYPE_SURAT;
+        abort_unless(in_array($jenisDokumen, [
+            DocumentWorkflowRules::TYPE_SURAT,
+            DocumentWorkflowRules::TYPE_SK,
+            DocumentWorkflowRules::TYPE_KONTRAK_GURU,
+        ], true), 404);
+        $isEmploymentDocument = in_array($jenisDokumen, [
+            DocumentWorkflowRules::TYPE_SK,
+            DocumentWorkflowRules::TYPE_KONTRAK_GURU,
+        ], true);
+        $isContract = $jenisDokumen === DocumentWorkflowRules::TYPE_KONTRAK_GURU;
+        abort_unless(
+            ! $isEmploymentDocument
+            || (
+                $request->user()->isAdmin()
+                && (int) $request->user()->unit_id === OrganizationalUnit::foundationId()
+            ),
+            403,
+            'SK dan Kontrak Guru hanya dapat dibuat oleh Admin Yayasan.',
+        );
+        $data = $this->validated($request, $jenisDokumen);
+        $unitId = (int) $request->user()->unit_id;
+
+        if ($isEmploymentDocument) {
+            $recipient = User::query()
+                ->where('role', User::ROLE_STAF)
+                ->findOrFail($data['penerima_user_id']);
+            $apiRecipient = app(EmploymentDocumentRecipients::class)
+                ->findForAccount($recipient, $isContract);
+
+            if (! $apiRecipient) {
+                throw ValidationException::withMessages([
+                    'penerima_user_id' => 'Email akun ini tidak cocok dengan data Guru/Staf aktif di MDM.',
+                ]);
+            }
+
+            if ((int) $data['tujuan_unit_id'] !== (int) $recipient->unit_id) {
+                throw ValidationException::withMessages([
+                    'tujuan_unit_id' => 'Unit tujuan harus sesuai dengan Guru/Staf penerima.',
+                ]);
+            }
+
+            $data['tujuan'] = $apiRecipient['name'];
+            $data['penerima_user_id'] = $recipient->id;
+            $data['penerima_nama'] = $apiRecipient['name'];
+            $data['penerima_role'] = $apiRecipient['jabatan'];
+            $data['penerima_karyawan_id'] = $apiRecipient['external_id'];
+            $data['penerima_nip'] = $apiRecipient['nip'];
+        }
+
+        $pengaturan = Pengaturan::current($unitId);
 
         $data['template'] = ($data['template'] ?? null) ?: 'umum';
         $data['tempat_surat'] = ($data['tempat_surat'] ?? null) ?: $pengaturan->kota;
         $signatory = $pengaturan->signatory();
         $data['penandatangan_nama'] = $signatory['nama'];
         $data['penandatangan_jabatan'] = $signatory['jabatan'];
-        $data = $this->renderTemplateBody($data, $pengaturan);
 
         $klasifikasi = KlasifikasiSurat::findOrFail($data['klasifikasi_id']);
-
-        $data['nomor_surat'] = $this->generateNomorSurat($klasifikasi);
+        $data['nomor_surat'] = app(OutgoingLetterNumber::class)->generate($unitId, $jenisDokumen);
+        $data = $this->renderTemplateBody($data, $pengaturan);
         $data['user_id'] = $request->user()->id;
         $data['status'] = 'draft';
-        $data['jenis_dokumen'] = DocumentWorkflowRules::TYPE_SURAT;
-        $data['unit_id'] = $request->user()->unit_id;
+        $data['jenis_dokumen'] = $jenisDokumen;
+        $data['unit_id'] = $unitId;
         $data['archived_at'] = null;
 
         unset($data['lampiran']);
 
         if ($request->hasFile('lampiran')) {
-            $data['lampiran'] = StoreUpload::public($request->file('lampiran'), 'lampiran/surat-keluar');
+            $data['lampiran'] = StoreUpload::document($request->file('lampiran'), 'lampiran/surat-keluar');
         }
 
-        [$surat] = DB::transaction(function () use ($data, $request): array {
+        [$surat] = DB::transaction(function () use ($data, $request, $jenisDokumen, $unitId): array {
             $surat = SuratKeluar::create($data);
             $pengajuan = PengajuanSurat::create([
                 'nomor_pengajuan' => $this->generateNomorPengajuan(),
@@ -132,10 +212,11 @@ class SuratKeluarController extends Controller
                 'sifat' => $data['sifat'],
                 'lampiran' => $data['lampiran'] ?? null,
                 'status' => DocumentWorkflowStateMachine::DRAFT,
-                'jenis_dokumen' => DocumentWorkflowRules::TYPE_SURAT,
+                'jenis_dokumen' => $jenisDokumen,
+                'template_sk' => $jenisDokumen === DocumentWorkflowRules::TYPE_SK ? $data['template'] : null,
                 'surat_keluar_id' => $surat->id,
                 'tujuan_unit_id' => $data['tujuan_unit_id'] ?? null,
-                'unit_id' => $request->user()->unit_id,
+                'unit_id' => $unitId,
             ]);
             app(DocumentWorkflowService::class)->record(
                 $pengajuan,
@@ -158,7 +239,11 @@ class SuratKeluarController extends Controller
         });
 
         return redirect()->route('surat-keluar.show', $surat)
-            ->with('success', 'Surat keluar disimpan sebagai draf. Ajukan untuk pemeriksaan sebelum diterbitkan.');
+            ->with('success', match ($jenisDokumen) {
+                DocumentWorkflowRules::TYPE_SK => 'Draf SK berhasil dibuat. Ajukan untuk pemeriksaan pimpinan sebelum diterbitkan.',
+                DocumentWorkflowRules::TYPE_KONTRAK_GURU => 'Draf Kontrak Guru berhasil dibuat. Ajukan untuk pemeriksaan pimpinan sebelum diterbitkan.',
+                default => 'Surat keluar disimpan sebagai draf. Ajukan untuk pemeriksaan sebelum diterbitkan.',
+            });
     }
 
     public function submitForApproval(Request $request, SuratKeluar $surat): RedirectResponse
@@ -208,7 +293,7 @@ class SuratKeluarController extends Controller
             'Anda tidak memiliki kewenangan untuk melihat surat ini.',
         );
 
-        $surat->load(['user', 'pengajuan.pengaju', 'pengajuan.workflowHistory.actor', 'tujuanUnit']);
+        $surat->load(['user', 'signedBy', 'penerima', 'pengajuan.pengaju', 'pengajuan.workflowHistory.actor', 'tujuanUnit']);
         $klasifikasi = in_array($surat->jenis_dokumen, [
             DocumentWorkflowRules::TYPE_SK,
             DocumentWorkflowRules::TYPE_KONTRAK_GURU,
@@ -245,6 +330,9 @@ class SuratKeluarController extends Controller
                 'sifat' => $surat->sifat,
                 'status' => $surat->status,
                 'status_label' => $surat->statusLabel(),
+                'signed_at' => $surat->signed_at?->format('d M Y H:i'),
+                'signed_by' => $surat->signedBy?->name,
+                'penerima' => $surat->penerima?->name,
                 'workflow_state' => $requestWorkflow?->status,
                 'workflow_state_label' => $requestWorkflow?->statusLabel(),
                 'is_archived' => $surat->isArsip(),
@@ -255,7 +343,7 @@ class SuratKeluarController extends Controller
                 'penandatangan_jabatan' => $surat->penandatangan_jabatan,
                 'tembusan' => $surat->tembusan,
                 'lampiran' => $surat->lampiran ? [
-                    'url' => url('/storage/'.$surat->lampiran),
+                    'url' => route('documents.attachment', ['jenis' => 'surat_keluar', 'id' => $surat->id]),
                     'nama' => basename($surat->lampiran),
                 ] : null,
                 'klasifikasi' => $surat->klasifikasi,
@@ -286,7 +374,7 @@ class SuratKeluarController extends Controller
             'Anda tidak memiliki kewenangan untuk mencetak surat ini.',
         );
 
-        $surat->load(['user', 'pengajuan.pengaju']);
+        $surat->load(['user', 'signedBy', 'pengajuan.pengaju']);
         if (in_array($surat->jenis_dokumen, [
             DocumentWorkflowRules::TYPE_SK,
             DocumentWorkflowRules::TYPE_KONTRAK_GURU,
@@ -312,6 +400,22 @@ class SuratKeluarController extends Controller
     {
         $this->authorizeSurat($request, $surat);
         $signatory = Pengaturan::current((int) $surat->unit_id)->signatory();
+        $isSk = $surat->jenis_dokumen === DocumentWorkflowRules::TYPE_SK;
+        $isContract = $surat->jenis_dokumen === DocumentWorkflowRules::TYPE_KONTRAK_GURU;
+        $isEmploymentDocument = $isSk || $isContract;
+        abort_unless(
+            ! $isEmploymentDocument || (
+                $request->user()->isAdmin()
+                && (int) $request->user()->unit_id === OrganizationalUnit::foundationId()
+            ),
+            403,
+            'SK dan Kontrak Guru hanya dapat dikelola oleh Admin Yayasan.',
+        );
+        $classificationCode = $isSk ? 'SK' : ($isContract ? 'KG' : null);
+        $klasifikasi = KlasifikasiSurat::query()
+            ->when($classificationCode, fn ($query) => $query->where('kode', $classificationCode))
+            ->orderBy('kode')
+            ->get(['id', 'kode', 'nama']);
 
         return Inertia::render('surat-keluar/edit', [
             'surat' => [
@@ -331,18 +435,29 @@ class SuratKeluarController extends Controller
                     'tembusan',
                 ]),
                 'tanggal_surat' => $surat->tanggal_surat->format('Y-m-d'),
-                'klasifikasi_id' => $surat->klasifikasi_id,
+                'klasifikasi_id' => $isEmploymentDocument
+                    ? (string) $klasifikasi->firstOrFail()->id
+                    : $surat->klasifikasi_id,
+                'penerima_user_id' => $surat->penerima_user_id
+                    ? (string) $surat->penerima_user_id
+                    : null,
                 'tujuan_unit_id' => $surat->tujuan_unit_id ? (string) $surat->tujuan_unit_id : null,
                 'details' => $surat->template_data ?? [],
                 'lampiran' => $surat->lampiran ? [
-                    'url' => url('/storage/'.$surat->lampiran),
+                    'url' => route('documents.attachment', ['jenis' => 'surat_keluar', 'id' => $surat->id]),
                     'nama' => basename($surat->lampiran),
                 ] : null,
             ],
-            'klasifikasi' => KlasifikasiSurat::orderBy('kode')->get(['id', 'kode', 'nama']),
-            'unitTujuan' => OrganizationalUnit::where('id', '!=', $request->user()->unit_id)->orderBy('name')->get(['id', 'name']),
-            'templates' => TemplateSurat::options(false, 'surat'),
+            'klasifikasi' => $klasifikasi,
+            'unitTujuan' => $isEmploymentDocument
+                ? OrganizationalUnit::orderBy('name')->get(['id', 'name'])
+                : OrganizationalUnit::where('id', '!=', $request->user()->unit_id)->orderBy('name')->get(['id', 'name']),
+            'penerimaOptions' => $isEmploymentDocument
+                ? app(EmploymentDocumentRecipients::class)->options($isContract)
+                : [],
+            'templates' => TemplateSurat::options(false, $surat->jenis_dokumen),
             'signatory' => $signatory,
+            'documentType' => $surat->jenis_dokumen,
         ]);
     }
 
@@ -350,7 +465,43 @@ class SuratKeluarController extends Controller
     {
         $this->authorizeSurat($request, $surat);
 
-        $data = $this->validated($request);
+        $data = $this->validated($request, $surat->jenis_dokumen);
+        $isSk = $surat->jenis_dokumen === DocumentWorkflowRules::TYPE_SK;
+        $isContract = $surat->jenis_dokumen === DocumentWorkflowRules::TYPE_KONTRAK_GURU;
+        $isEmploymentDocument = $isSk || $isContract;
+
+        if ($isEmploymentDocument) {
+            abort_unless(
+                $request->user()->isAdmin()
+                && (int) $request->user()->unit_id === OrganizationalUnit::foundationId(),
+                403,
+                'SK dan Kontrak Guru hanya dapat dikelola oleh Admin Yayasan.',
+            );
+            $recipient = User::query()
+                ->where('role', User::ROLE_STAF)
+                ->findOrFail($data['penerima_user_id']);
+            $apiRecipient = app(EmploymentDocumentRecipients::class)
+                ->findForAccount($recipient, $isContract);
+
+            if (! $apiRecipient) {
+                throw ValidationException::withMessages([
+                    'penerima_user_id' => 'Email akun ini tidak cocok dengan data Guru/Staf aktif di MDM.',
+                ]);
+            }
+
+            if ((int) $data['tujuan_unit_id'] !== (int) $recipient->unit_id) {
+                throw ValidationException::withMessages([
+                    'tujuan_unit_id' => 'Unit tujuan harus sesuai dengan Guru/Staf penerima.',
+                ]);
+            }
+
+            $data['tujuan'] = $apiRecipient['name'];
+            $data['penerima_user_id'] = $recipient->id;
+            $data['penerima_nama'] = $apiRecipient['name'];
+            $data['penerima_role'] = $apiRecipient['jabatan'];
+            $data['penerima_karyawan_id'] = $apiRecipient['external_id'];
+            $data['penerima_nip'] = $apiRecipient['nip'];
+        }
         $requestWorkflow = $surat->pengajuan;
         abort_unless(
             $surat->status === 'draft'
@@ -386,7 +537,7 @@ class SuratKeluarController extends Controller
         $lampiranDiganti = $request->hasFile('lampiran');
 
         if ($request->hasFile('lampiran')) {
-            $data['lampiran'] = StoreUpload::public($request->file('lampiran'), 'lampiran/surat-keluar');
+            $data['lampiran'] = StoreUpload::document($request->file('lampiran'), 'lampiran/surat-keluar');
         }
 
         DB::transaction(function () use ($surat, $data, $requestWorkflow): void {
@@ -401,6 +552,9 @@ class SuratKeluarController extends Controller
                     'klasifikasi_id' => $surat->klasifikasi_id,
                     'sifat' => $surat->sifat,
                     'lampiran' => $surat->lampiran,
+                    'template_sk' => $surat->jenis_dokumen === DocumentWorkflowRules::TYPE_SK
+                        ? $surat->template
+                        : null,
                 ]);
                 app(DocumentWorkflowService::class)->record(
                     $requestWorkflow,
@@ -414,7 +568,7 @@ class SuratKeluarController extends Controller
         });
 
         if ($lampiranDiganti && $oldLampiran) {
-            Storage::disk('public')->delete($oldLampiran);
+            Storage::disk('documents')->delete($oldLampiran);
         }
 
         return redirect()->route('surat-keluar.show', $surat)->with('success', 'Surat keluar berhasil diperbarui.');
@@ -438,7 +592,7 @@ class SuratKeluarController extends Controller
         );
 
         if ($surat->lampiran) {
-            Storage::disk('public')->delete($surat->lampiran);
+            Storage::disk('documents')->delete($surat->lampiran);
         }
 
         if ($requestWorkflow) {
@@ -454,30 +608,56 @@ class SuratKeluarController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function validated(Request $request): array
+    private function validated(Request $request, string $jenisDokumen = DocumentWorkflowRules::TYPE_SURAT): array
     {
+        $isSk = $jenisDokumen === DocumentWorkflowRules::TYPE_SK;
+        $isContract = $jenisDokumen === DocumentWorkflowRules::TYPE_KONTRAK_GURU;
+        $isEmploymentDocument = $isSk || $isContract;
+        $templateRule = Rule::exists('template_surat', 'slug')->where('jenis_dokumen', $jenisDokumen);
+
+        if ($isEmploymentDocument) {
+            $templateRule->where('is_active', true);
+        }
+        $klasifikasiRule = Rule::exists('klasifikasi_surat', 'id')
+            ->where('unit_id', $request->user()->unit_id);
+
+        if ($isEmploymentDocument) {
+            $klasifikasiRule->where('kode', $isSk ? 'SK' : 'KG');
+        }
+
         return $request->validate([
             'tanggal_surat' => ['required', 'date'],
             'tempat_surat' => ['nullable', 'string', 'max:100'],
-            'tujuan' => ['required', 'string', 'max:255'],
+            'tujuan' => [$isEmploymentDocument ? 'nullable' : 'required', 'string', 'max:255'],
             'tujuan_unit_id' => [
-                'nullable',
+                $isEmploymentDocument ? 'required' : 'nullable',
                 'integer',
                 Rule::exists('organizational_units', 'id'),
-                Rule::notIn([$request->user()->unit_id]),
+                ...($isEmploymentDocument
+                    ? []
+                    : [Rule::notIn([$request->user()->unit_id])]),
             ],
             'perihal' => ['required', 'string', 'max:255'],
             'jumlah_lampiran' => ['nullable', 'string', 'max:50'],
-            'template' => ['nullable', Rule::exists('template_surat', 'slug')->where('jenis_dokumen', 'surat')],
+            'template' => [
+                $isEmploymentDocument ? 'required' : 'nullable',
+                $templateRule,
+            ],
             'details' => ['nullable', 'array'],
             'details.*' => ['nullable', 'string', 'max:2000'],
-            'klasifikasi_id' => [
-                'required',
-                Rule::exists('klasifikasi_surat', 'id')->where('unit_id', $request->user()->unit_id),
+            'penerima_user_id' => [
+                $isEmploymentDocument ? 'required' : 'nullable',
+                'integer',
+                Rule::exists('users', 'id')->where('role', User::ROLE_STAF),
             ],
+            'klasifikasi_id' => ['required', $klasifikasiRule],
             'sifat' => ['required', Rule::in(['biasa', 'penting', 'segera'])],
             'tembusan' => ['nullable', 'string', 'max:2000'],
             'lampiran' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx', 'max:5120'],
+            'details.tanggal_mulai' => $isContract ? ['required', 'date'] : ['nullable'],
+            'details.tanggal_berakhir' => $isContract
+                ? ['required', 'date', 'after_or_equal:details.tanggal_mulai']
+                : ['nullable'],
         ]);
     }
 
@@ -494,6 +674,12 @@ class SuratKeluarController extends Controller
             ->filter(fn ($value) => is_scalar($value))
             ->map(fn ($value) => (string) $value)
             ->all();
+        $templateData = $details;
+        foreach (['tanggal_mulai', 'tanggal_berakhir'] as $dateField) {
+            if (isset($details[$dateField]) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $details[$dateField])) {
+                $details[$dateField] = Carbon::parse($details[$dateField])->translatedFormat('d F Y');
+            }
+        }
 
         $context = [
             'perihal' => $data['perihal'] ?? '',
@@ -503,20 +689,19 @@ class SuratKeluarController extends Controller
                 : '',
             'tempat' => ($data['tempat_surat'] ?? null) ?: $pengaturan->kota,
             ...$details,
+            'nomor_surat' => $data['nomor_surat'] ?? $existing?->nomor_surat ?? '',
+            'penerima' => $data['penerima_nama'] ?? $data['tujuan'] ?? '',
+            'nip' => $data['penerima_nip'] ?? '',
+            'jabatan' => $data['penerima_role'] ?? '',
+            'unit_tujuan' => isset($data['tujuan_unit_id'])
+                ? OrganizationalUnit::find($data['tujuan_unit_id'])?->name ?? ''
+                : '',
         ];
 
         $data['isi'] = TemplateSurat::render($data['template'] ?? 'umum', $context);
-        $data['template_data'] = $details;
+        $data['template_data'] = $templateData;
 
         return $data;
-    }
-
-    private function generateNomorSurat(KlasifikasiSurat $klasifikasi): string
-    {
-        $year = now()->year;
-        $sequence = SuratKeluar::whereYear('created_at', $year)->count() + 1;
-
-        return sprintf('%03d/%s/%d', $sequence, $klasifikasi->kode, $year);
     }
 
     private function generateNomorPengajuan(): string

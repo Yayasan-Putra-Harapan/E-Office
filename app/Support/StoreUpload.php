@@ -15,6 +15,16 @@ class StoreUpload
      */
     public static function public(UploadedFile $file, string $directory): string
     {
+        return self::store($file, $directory, 'public');
+    }
+
+    public static function document(UploadedFile $file, string $directory): string
+    {
+        return self::store($file, $directory, 'documents');
+    }
+
+    private static function store(UploadedFile $file, string $directory, string $disk): string
+    {
         $source = $file->getPathname();
         $originalName = basename(str_replace('\\', '/', $file->getClientOriginalName()));
         $filename = preg_replace('/[\x00-\x1F\/:*?"<>|]+/u', '_', $originalName) ?? '';
@@ -36,9 +46,9 @@ class StoreUpload
                 throw new RuntimeException('Berkas unggahan tidak dapat dibaca.');
             }
 
-            $stored = Storage::disk('public')->put($path, $contents);
+            $stored = Storage::disk($disk)->put($path, $contents);
         } else {
-            $stored = Storage::disk('public')->put($path, $stream);
+            $stored = Storage::disk($disk)->put($path, $stream);
 
             if (is_resource($stream)) {
                 fclose($stream);

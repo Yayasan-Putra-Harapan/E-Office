@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\OrganizationalUnit;
+use App\Models\PengajuanSurat;
 use App\Models\SuratKeluar;
 use App\Models\TemplateSurat;
 use App\Support\TemplateContent;
@@ -55,13 +56,17 @@ class TemplateSuratController extends Controller
         $data = $this->validated($request, $templateSurat->id);
         $this->authorizeAdmin($request, $data['jenis_dokumen']);
 
+        $templateInUse = SuratKeluar::withoutGlobalScope('organizational_unit')
+            ->where('template', $templateSurat->slug)
+            ->exists()
+            || PengajuanSurat::withoutGlobalScope('organizational_unit')
+                ->where('template_sk', $templateSurat->slug)
+                ->exists();
+
         abort_if(
-            $templateSurat->jenis_dokumen !== $data['jenis_dokumen']
-            && SuratKeluar::withoutGlobalScope('organizational_unit')
-                ->where('template', $templateSurat->slug)
-                ->exists(),
+            $templateSurat->jenis_dokumen !== $data['jenis_dokumen'] && $templateInUse,
             422,
-            'Kategori template tidak dapat diubah karena sudah digunakan oleh surat.',
+            'Kategori template tidak dapat diubah karena sudah digunakan oleh surat atau pengajuan SK.',
         );
 
         $templateSurat->update($data);
@@ -70,6 +75,9 @@ class TemplateSuratController extends Controller
             SuratKeluar::withoutGlobalScope('organizational_unit')
                 ->where('template', $oldSlug)
                 ->update(['template' => $data['slug']]);
+            PengajuanSurat::withoutGlobalScope('organizational_unit')
+                ->where('template_sk', $oldSlug)
+                ->update(['template_sk' => $data['slug']]);
         }
 
         return back()->with('success', 'Template surat berhasil diperbarui.');
@@ -82,9 +90,12 @@ class TemplateSuratController extends Controller
         abort_if(
             SuratKeluar::withoutGlobalScope('organizational_unit')
                 ->where('template', $templateSurat->slug)
+                ->exists()
+            || PengajuanSurat::withoutGlobalScope('organizational_unit')
+                ->where('template_sk', $templateSurat->slug)
                 ->exists(),
             422,
-            'Template tidak dapat dihapus karena masih digunakan oleh surat. Nonaktifkan saja jika tidak ingin ditampilkan.',
+            'Template tidak dapat dihapus karena masih digunakan oleh surat atau pengajuan SK. Nonaktifkan saja jika tidak ingin ditampilkan.',
         );
 
         $templateSurat->delete();

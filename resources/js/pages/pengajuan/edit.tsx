@@ -3,6 +3,7 @@ import { AppShell } from '@/components/app-shell';
 import { PageHeader } from '@/components/page-header';
 import { PengajuanForm, type PengajuanFormData } from '@/components/forms/pengajuan-form';
 import { Button } from '@/components/ui/button';
+import type { SuratTemplate } from '@/lib/surat-templates';
 import type { KlasifikasiOption } from '@/types';
 
 interface PengajuanEditProps {
@@ -12,6 +13,7 @@ interface PengajuanEditProps {
         lampiran: { url: string; nama: string } | null;
     };
     klasifikasi: KlasifikasiOption[];
+    skTemplates: SuratTemplate[];
     jenisDokumen: { value: string; label: string }[];
     unitTujuan: { id: number; name: string }[];
     requiresUnitTujuan: boolean;
@@ -20,6 +22,7 @@ interface PengajuanEditProps {
 export default function PengajuanEdit({
     pengajuan,
     klasifikasi,
+    skTemplates,
     jenisDokumen,
     unitTujuan,
     requiresUnitTujuan,
@@ -43,6 +46,7 @@ export default function PengajuanEdit({
 
             <PengajuanForm
                 klasifikasi={klasifikasi}
+                skTemplates={skTemplates}
                 jenisDokumen={jenisDokumen}
                 unitTujuan={unitTujuan}
                 requiresUnitTujuan={requiresUnitTujuan}

@@ -32,7 +32,7 @@ class PengajuanSuratTest extends TestCase
         ]);
     }
 
-    public function test_alur_pengajuan_dari_staf_sampai_selesai(): void
+    public function test_persetujuan_pimpinan_menandatangani_menerbitkan_dan_mengarsipkan_dokumen_otomatis(): void
     {
         $admin = $this->makeUser(User::ROLE_ADMIN, 'admin@test.local');
         $pimpinan = $this->makeUser(User::ROLE_PIMPINAN, 'pimpinan@test.local');
@@ -83,14 +83,14 @@ class PengajuanSuratTest extends TestCase
         ])->assertRedirect();
 
         $pengajuan->refresh();
-        $this->assertSame(PengajuanSurat::STATUS_DISETUJUI, $pengajuan->status);
-        $this->assertSame($pimpinan->id, $pengajuan->pemeriksa_id);
-
-        $this->actingAs($admin)->post("/pengajuan/{$pengajuan->id}/selesai")->assertRedirect();
-
-        $pengajuan->refresh();
         $this->assertSame(PengajuanSurat::STATUS_SELESAI, $pengajuan->status);
-        $this->assertSame('dikirim', SuratKeluar::findOrFail($pengajuan->surat_keluar_id)->status);
+        $this->assertSame($pimpinan->id, $pengajuan->pemeriksa_id);
+        $this->assertNotNull($pengajuan->archived_at);
+        $suratKeluar = SuratKeluar::findOrFail($pengajuan->surat_keluar_id);
+        $this->assertSame('dikirim', $suratKeluar->status);
+        $this->assertSame($pimpinan->id, $suratKeluar->signed_by);
+        $this->assertNotNull($suratKeluar->signed_at);
+        $this->assertNotNull($suratKeluar->archived_at);
     }
 
     public function test_staf_tidak_bisa_membuat_surat_keluar_langsung(): void
@@ -195,9 +195,14 @@ class PengajuanSuratTest extends TestCase
         $pengajuan->refresh();
         $this->assertSame(PengajuanSurat::STATUS_MENUNGGU_PEMERIKSAAN, $pengajuan->status);
         $this->actingAs($pimpinan)->post("/pengajuan/{$pengajuan->id}/periksa", [
+            'keputusan' => 'revisi',
+        ])->assertSessionHasErrors('catatan_pemeriksa');
+        $this->assertSame(PengajuanSurat::STATUS_MENUNGGU_PEMERIKSAAN, $pengajuan->fresh()->status);
+
+        $this->actingAs($pimpinan)->post("/pengajuan/{$pengajuan->id}/periksa", [
             'keputusan' => 'setujui',
         ])->assertRedirect();
 
-        $this->assertSame(PengajuanSurat::STATUS_DISETUJUI, $pengajuan->fresh()->status);
+        $this->assertSame(PengajuanSurat::STATUS_SELESAI, $pengajuan->fresh()->status);
     }
 }

@@ -2,11 +2,13 @@
 
 use App\Http\Controllers\ArsipController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentAttachmentController;
 use App\Http\Controllers\DisposisiController;
 use App\Http\Controllers\KaryawanController;
 use App\Http\Controllers\KlasifikasiController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PengajuanSuratController;
+use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\PengaturanController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\SuratKeluarController;
@@ -19,27 +21,41 @@ Route::redirect('/', '/dashboard');
 
 Route::get('/login', [SessionController::class, 'create'])->name('login')->middleware('guest');
 Route::post('/login', [SessionController::class, 'store'])->middleware('guest');
+Route::middleware('guest')->group(function () {
+    Route::get('/forgot-password', [PasswordResetController::class, 'createLinkForm'])
+        ->name('password.request');
+    Route::post('/forgot-password', [PasswordResetController::class, 'sendLink'])
+        ->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'createResetForm'])
+        ->name('password.reset');
+    Route::post('/reset-password', [PasswordResetController::class, 'reset'])
+        ->name('password.update');
+});
 Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
 
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/documents/{jenis}/{id}/attachment', [DocumentAttachmentController::class, 'show'])
+        ->whereNumber('id')
+        ->name('documents.attachment');
 
     Route::get('/karyawan', [KaryawanController::class, 'getKaryawan']);
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::patch('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.readAll');
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
 
-    // Semua role dapat melihat surat masuk, tetapi pencatatan/ubah data hanya admin.
+    // Semua role dapat melihat surat masuk sesuai kewenangan; pencatatan/edit tetap admin.
     // Route admin didahulukan agar /surat-masuk/create tidak tertangkap route show.
     Route::middleware('role:admin')->group(function () {
         Route::get('/surat-masuk/create', [SuratMasukController::class, 'create'])->name('surat-masuk.create');
         Route::post('/surat-masuk', [SuratMasukController::class, 'store'])->name('surat-masuk.store');
         Route::get('/surat-masuk/{surat}/edit', [SuratMasukController::class, 'edit'])->name('surat-masuk.edit');
         Route::put('/surat-masuk/{surat}', [SuratMasukController::class, 'update'])->name('surat-masuk.update');
-        Route::post('/surat-masuk/{surat}/transisi', [SuratMasukController::class, 'transition'])
-            ->name('surat-masuk.transisi');
         Route::delete('/surat-masuk/{surat}', [SuratMasukController::class, 'destroy'])->name('surat-masuk.destroy');
     });
+    Route::post('/surat-masuk/{surat}/transisi', [SuratMasukController::class, 'transition'])
+        ->middleware('role:admin,pimpinan')
+        ->name('surat-masuk.transisi');
     Route::resource('surat-masuk', SuratMasukController::class)
         ->parameters(['surat-masuk' => 'surat'])
         ->except(['create', 'store', 'edit', 'update', 'destroy']);
@@ -72,18 +88,21 @@ Route::middleware('auth')->group(function () {
             ->name('kontrak-guru.index');
     });
     Route::middleware('role:admin')->group(function () {
-        Route::get('/sk/create', [PengajuanSuratController::class, 'create'])
+        Route::post('/sk/dokumen', [SuratKeluarController::class, 'store'])
+            ->defaults('jenisDokumen', 'sk')
+            ->name('sk.document.store');
+        Route::get('/sk/create', [SuratKeluarController::class, 'create'])
             ->defaults('jenisDokumen', 'sk')
             ->name('sk.create');
         Route::post('/sk', [PengajuanSuratController::class, 'store'])
             ->defaults('jenisDokumen', 'sk')
             ->name('sk.store');
-        Route::get('/kontrak-guru/create', [PengajuanSuratController::class, 'create'])
+        Route::get('/kontrak-guru/create', [SuratKeluarController::class, 'create'])
             ->defaults('jenisDokumen', 'kontrak_guru')
             ->name('kontrak-guru.create');
-        Route::post('/kontrak-guru', [PengajuanSuratController::class, 'store'])
+        Route::post('/kontrak-guru/dokumen', [SuratKeluarController::class, 'store'])
             ->defaults('jenisDokumen', 'kontrak_guru')
-            ->name('kontrak-guru.store');
+            ->name('kontrak-guru.document.store');
     });
     Route::post('/pengajuan/{pengajuan}/dokumen', [PengajuanSuratController::class, 'storeDocument'])
         ->name('pengajuan.dokumen')
@@ -98,7 +117,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/disposisi', [DisposisiController::class, 'index'])->name('disposisi.index');
     Route::post('/disposisi', [DisposisiController::class, 'store'])
         ->name('disposisi.store')
-        ->middleware('role:pimpinan,admin');
+        ->middleware('role:pimpinan');
     Route::patch('/disposisi/{disposisi}', [DisposisiController::class, 'update'])->name('disposisi.update');
     Route::delete('/disposisi/{disposisi}', [DisposisiController::class, 'destroy'])->name('disposisi.destroy');
 
@@ -124,8 +143,10 @@ Route::middleware('auth')->group(function () {
         Route::put('/pengaturan', [PengaturanController::class, 'update'])->name('pengaturan.update');
     });
 
-    Route::resource('users', UserController::class)
-        ->except(['show'])
-        ->middleware('role:admin');
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/users/mdm-sync', [UserController::class, 'mdmSync'])->name('users.mdm-sync');
+        Route::post('/users/mdm-sync', [UserController::class, 'syncMdm'])->name('users.mdm-sync.store');
+        Route::resource('users', UserController::class)->except(['show', 'create']);
+    });
 
 });

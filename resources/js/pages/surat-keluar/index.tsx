@@ -79,27 +79,18 @@ export default function SuratKeluarIndex({ surat, filters, klasifikasi, statusCo
                 )}
             </PageHeader>
 
-            <div className="flex flex-wrap gap-2">
-                {statusTabs.map((tab) => {
-                    const active = (filters.status ?? 'semua') === tab.key || (!filters.status && tab.key === 'semua');
-
-                    return (
-                        <Button
-                            key={tab.key}
-                            variant={active ? 'secondary' : 'outline'}
-                            size="sm"
-                            onClick={() =>
-                                applyFilter('/surat-keluar', { ...filters, status: tab.key === 'semua' ? '' : tab.key })
-                            }
-                        >
-                            {tab.label}
-                            <span className="ml-1 text-muted-foreground">{statusCounts[tab.key] ?? 0}</span>
-                        </Button>
-                    );
-                })}
-            </div>
-
             <div className="flex flex-wrap items-center gap-2">
+                <FilterSelect
+                    value={filters.status ?? ''}
+                    onChange={(value) => applyFilter('/surat-keluar', { ...filters, status: value })}
+                    placeholder={`Semua (${statusCounts.semua ?? 0})`}
+                    options={statusTabs
+                        .filter((tab) => tab.key !== 'semua')
+                        .map((tab) => ({
+                            value: tab.key,
+                            label: `${tab.label} (${statusCounts[tab.key] ?? 0})`,
+                        }))}
+                />
                 <SearchInput
                     value={filters.q ?? ''}
                     onSubmit={(value) => applyFilter('/surat-keluar', { ...filters, q: value })}

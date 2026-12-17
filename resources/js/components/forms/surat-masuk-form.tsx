@@ -5,7 +5,6 @@ import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { KlasifikasiOption } from '@/types';
 
@@ -27,7 +26,6 @@ interface SuratMasukFormProps {
     submitUrl: string;
     method: 'post' | 'put';
     submitLabel: string;
-    cancelUrl: string;
 }
 
 const sifatOptions = [
@@ -43,7 +41,6 @@ export function SuratMasukForm({
     submitUrl,
     method,
     submitLabel,
-    cancelUrl,
 }: SuratMasukFormProps) {
     const { data, setData, post, transform, processing, errors } = useForm<SuratMasukFormData>({
         tanggal_surat: initial?.tanggal_surat ?? '',
@@ -72,9 +69,9 @@ export function SuratMasukForm({
     return (
         <form onSubmit={submit} className="space-y-4">
             <Card>
-                <CardHeader>
+                <CardHeader className="border-b bg-muted/20">
                     <CardTitle>Data Surat</CardTitle>
-                    <CardDescription>Nomor surat dibuat otomatis sama dengan nomor agenda (SM/tahun/urut).</CardDescription>
+                    <CardDescription>Nomor agenda dan surat dibuat otomatis.</CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4 sm:grid-cols-2">
                     <FormField label="Asal / Pengirim" htmlFor="asal" required error={errorMessage(errors.asal)}>
@@ -139,19 +136,26 @@ export function SuratMasukForm({
                         />
                     </FormField>
 
-                    <FormField label="Lampiran" htmlFor="lampiran" error={errorMessage(errors.lampiran)} className="space-y-1.5 sm:col-span-2">
+                    <FormField
+                        label="Scan Berkas Surat"
+                        htmlFor="lampiran"
+                        required={!existingLampiran}
+                        error={errorMessage(errors.lampiran)}
+                        className="space-y-1.5 sm:col-span-2"
+                    >
                         <Input
                             id="lampiran"
                             type="file"
+                            required={!existingLampiran}
                             accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
                             onChange={(event) => setData('lampiran', event.target.files?.[0] ?? null)}
                         />
                         <p className="text-xs text-muted-foreground">
-                            Format: PDF, JPG, PNG, DOC, DOCX, XLS, XLSX. Maks 5 MB.
+                            Wajib. PDF, JPG, PNG, DOC, DOCX, XLS, XLSX · maks. 5 MB.
                             {existingLampiran && (
                                 <>
                                     {' '}
-                                    Lampiran saat ini:{' '}
+                                    Lampiran: {' '}
                                     <a
                                         href={existingLampiran.url}
                                         target="_blank"
@@ -160,7 +164,7 @@ export function SuratMasukForm({
                                     >
                                         {existingLampiran.nama}
                                     </a>
-                                    . Pilih file baru untuk menggantinya.
+                                    . Pilih file baru untuk mengganti.
                                 </>
                             )}
                         </p>
@@ -183,11 +187,11 @@ export function SuratMasukForm({
                 </CardContent>
             </Card>
 
-            <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => window.history.back()}>
+            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <Button className="w-full sm:w-auto" type="button" variant="outline" onClick={() => window.history.back()}>
                     Batal
                 </Button>
-                <Button type="submit" disabled={processing}>
+                <Button className="w-full sm:w-auto" type="submit" disabled={processing}>
                     {processing && <Loader2 className="animate-spin" />}
                     {submitLabel}
                 </Button>

@@ -8,7 +8,9 @@ use App\Models\SuratKeluar;
 use App\Models\SuratMasuk;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class RoleAccessTest extends TestCase
@@ -35,6 +37,7 @@ class RoleAccessTest extends TestCase
 
     public function test_only_admin_can_manage_official_letters_and_archiving(): void
     {
+        Storage::fake('documents');
         $admin = $this->makeUser(User::ROLE_ADMIN);
         $staf = $this->makeUser(User::ROLE_STAF);
         $pimpinan = $this->makeUser(User::ROLE_PIMPINAN);
@@ -58,11 +61,14 @@ class RoleAccessTest extends TestCase
             'perihal' => 'Permohonan Data',
             'klasifikasi_id' => $klasifikasi->id,
             'sifat' => 'biasa',
+            'lampiran' => UploadedFile::fake()->create('scan.pdf', 1, 'application/pdf'),
         ])->assertRedirect();
 
         $suratMasuk = SuratMasuk::firstOrFail();
 
         foreach ([$staf, $pimpinan] as $user) {
+            $unavailableStatus = $user->isStaf() ? 404 : 403;
+            $documentStatus = $user->isStaf() ? 404 : 200;
             $this->actingAs($user)
                 ->get('/surat-keluar/create')
                 ->assertForbidden();
@@ -71,19 +77,19 @@ class RoleAccessTest extends TestCase
                 ->assertForbidden();
             $this->actingAs($user)
                 ->get("/surat-keluar/{$suratKeluar->id}/edit")
-                ->assertForbidden();
+                ->assertStatus($unavailableStatus);
             $this->actingAs($user)
                 ->put("/surat-keluar/{$suratKeluar->id}", [])
-                ->assertForbidden();
+                ->assertStatus($unavailableStatus);
             $this->actingAs($user)
                 ->delete("/surat-keluar/{$suratKeluar->id}")
-                ->assertForbidden();
+                ->assertStatus($unavailableStatus);
             $this->actingAs($user)
                 ->patch("/arsip/surat_keluar/{$suratKeluar->id}")
                 ->assertForbidden();
             $this->actingAs($user)
                 ->get("/surat-keluar/{$suratKeluar->id}")
-                ->assertOk();
+                ->assertStatus($documentStatus);
 
             $this->actingAs($user)
                 ->get('/surat-masuk/create')
@@ -93,13 +99,16 @@ class RoleAccessTest extends TestCase
                 ->assertForbidden();
             $this->actingAs($user)
                 ->get("/surat-masuk/{$suratMasuk->id}/edit")
-                ->assertForbidden();
+                ->assertStatus($unavailableStatus);
             $this->actingAs($user)
                 ->put("/surat-masuk/{$suratMasuk->id}", [])
-                ->assertForbidden();
+                ->assertStatus($unavailableStatus);
             $this->actingAs($user)
                 ->delete("/surat-masuk/{$suratMasuk->id}")
-                ->assertForbidden();
+                ->assertStatus($unavailableStatus);
+            $this->actingAs($user)
+                ->get("/surat-masuk/{$suratMasuk->id}")
+                ->assertStatus($documentStatus);
         }
 
         $this->actingAs($admin)
@@ -121,7 +130,6 @@ class RoleAccessTest extends TestCase
         $this->actingAs($pimpinan)->post("/pengajuan/{$suratKeluar->pengajuan->id}/periksa", [
             'keputusan' => 'setujui',
         ])->assertRedirect();
-        $this->actingAs($admin)->post("/pengajuan/{$suratKeluar->pengajuan->id}/selesai")->assertRedirect();
 
         $suratKeluar->refresh();
         $this->assertNotNull($suratKeluar->archived_at);
@@ -142,10 +150,10 @@ class RoleAccessTest extends TestCase
 
         $this->actingAs($admin)
             ->patch("/arsip/surat_keluar/{$suratKeluar->id}")
-            ->assertRedirect();
-        $this->assertNull($suratKeluar->refresh()->archived_at);
+            ->assertStatus(422);
+        $this->assertNotNull($suratKeluar->refresh()->archived_at);
 
-        $this->actingAs($admin)->delete("/surat-keluar/{$suratKeluar->id}")->assertStatus(422);
+        $this->actingAs($admin)->delete("/surat-keluar/{$suratKeluar->id}")->assertForbidden();
         $this->assertModelExists($suratKeluar);
         $this->actingAs($admin)->delete("/surat-masuk/{$suratMasuk->id}")->assertRedirect();
     }

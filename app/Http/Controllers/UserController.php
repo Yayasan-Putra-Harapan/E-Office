@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\OrganizationalUnit;
+use App\Support\MdmAccountSynchronizer;
+use App\Support\PasswordRules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -13,6 +15,50 @@ use Inertia\Response;
 
 class UserController extends Controller
 {
+    public function mdmSync(Request $request, MdmAccountSynchronizer $synchronizer): Response
+    {
+        $foundationId = OrganizationalUnit::foundationId();
+        abort_unless(
+            $request->user()->isAdmin() && (int) $request->user()->unit_id === $foundationId,
+            403,
+            'Sinkronisasi akun MDM hanya dapat dilakukan Admin Yayasan.',
+        );
+
+        return Inertia::render('users/mdm-sync', [
+            ...$synchronizer->preview(),
+            'units' => OrganizationalUnit::query()
+                ->where(fn ($query) => $query
+                    ->where('id', $foundationId)
+                    ->orWhere('parent_id', $foundationId))
+                ->orderBy('name')
+                ->get(['id', 'name']),
+        ]);
+    }
+
+    public function syncMdm(Request $request, MdmAccountSynchronizer $synchronizer): RedirectResponse
+    {
+        $foundationId = OrganizationalUnit::foundationId();
+        abort_unless(
+            $request->user()->isAdmin() && (int) $request->user()->unit_id === $foundationId,
+            403,
+            'Sinkronisasi akun MDM hanya dapat dilakukan Admin Yayasan.',
+        );
+
+        $data = $request->validate([
+            'accounts' => ['required', 'array', 'min:1'],
+            'accounts.*.email' => ['required', 'email', 'max:255'],
+            'accounts.*.unit_id' => ['required', 'integer', Rule::exists('organizational_units', 'id')],
+            'accounts.*.password' => ['nullable', 'string', PasswordRules::strong()],
+        ]);
+
+        $result = $synchronizer->synchronize($data['accounts']);
+
+        return redirect()->route('users.index')->with(
+            'success',
+            "Sinkronisasi MDM selesai: {$result['created']} akun baru dibuat dan {$result['updated']} akun diperbarui.",
+        );
+    }
+
     public function index(Request $request): Response
     {
         $foundation = OrganizationalUnit::query()->where('slug', 'yayasan')->firstOrFail();
@@ -88,7 +134,7 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8'],
+            'password' => ['required', 'string', PasswordRules::strong()],
             'role' => ['required', Rule::in($allowedRoles)],
             'jabatan' => ['nullable', 'string', 'max:255'],
             'unit_id' => [
@@ -135,7 +181,7 @@ class UserController extends Controller
         $rules = [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'password' => ['nullable', 'string', 'min:8'],
+            'password' => ['nullable', 'string', PasswordRules::strong()],
             'jabatan' => ['nullable', 'string', 'max:255'],
         ];
         $rules['role'] = $isUnitAdmin

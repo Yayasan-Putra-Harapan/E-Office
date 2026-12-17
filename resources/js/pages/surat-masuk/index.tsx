@@ -79,27 +79,27 @@ export default function SuratMasukIndex({ surat, filters, klasifikasi, statusCou
                 )}
             </PageHeader>
 
-            <div className="flex flex-wrap gap-2">
-                {statusTabs.map((tab) => {
-                    const active = (filters.status ?? 'semua') === tab.key || (!filters.status && tab.key === 'semua');
-
-                    return (
-                        <Button
-                            key={tab.key}
-                            variant={active ? 'secondary' : 'outline'}
-                            size="sm"
-                            onClick={() =>
-                                applyFilter('/surat-masuk', { ...filters, status: tab.key === 'semua' ? '' : tab.key })
-                            }
-                        >
-                            {tab.label}
-                            <span className="ml-1 text-muted-foreground">{statusCounts[tab.key] ?? 0}</span>
-                        </Button>
-                    );
-                })}
-            </div>
+            <nav aria-label="Modul surat masuk" className="flex flex-wrap gap-2">
+                <Button asChild size="sm" variant="secondary">
+                    <Link href="/surat-masuk" aria-current="page">Surat Masuk</Link>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                    <Link href="/disposisi">Disposisi</Link>
+                </Button>
+            </nav>
 
             <div className="flex flex-wrap items-center gap-2">
+                <FilterSelect
+                    value={filters.status ?? ''}
+                    onChange={(value) => applyFilter('/surat-masuk', { ...filters, status: value })}
+                    placeholder={`Semua (${statusCounts.semua ?? 0})`}
+                    options={statusTabs
+                        .filter((tab) => tab.key !== 'semua')
+                        .map((tab) => ({
+                            value: tab.key,
+                            label: `${tab.label} (${statusCounts[tab.key] ?? 0})`,
+                        }))}
+                />
                 <SearchInput
                     value={filters.q ?? ''}
                     onSubmit={(value) => applyFilter('/surat-masuk', { ...filters, q: value })}

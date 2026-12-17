@@ -4,9 +4,10 @@ import { useRef } from 'react';
 import { FormField, FormSelect } from '@/components/form-field';
 import { errorMessage } from '@/lib/errors';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import type { SuratTemplate } from '@/lib/surat-templates';
 import type { KlasifikasiOption } from '@/types';
 
 export interface PengajuanFormData {
@@ -17,6 +18,7 @@ export interface PengajuanFormData {
     klasifikasi_id: string;
     sifat: string;
     jenis_dokumen: string;
+    template_sk: string | null;
     catatan_pengaju: string;
     lampiran: File | null;
     status?: string;
@@ -24,6 +26,7 @@ export interface PengajuanFormData {
 
 interface PengajuanFormProps {
     klasifikasi: KlasifikasiOption[];
+    skTemplates: SuratTemplate[];
     jenisDokumen: { value: string; label: string }[];
     unitTujuan: { id: number; name: string }[];
     initial?: Partial<PengajuanFormData>;
@@ -42,6 +45,7 @@ const sifatOptions = [
 
 export function PengajuanForm({
     klasifikasi,
+    skTemplates,
     jenisDokumen,
     unitTujuan,
     initial,
@@ -62,9 +66,11 @@ export function PengajuanForm({
         klasifikasi_id: initial?.klasifikasi_id ?? '',
         sifat: initial?.sifat ?? 'biasa',
         jenis_dokumen: initial?.jenis_dokumen ?? 'surat',
+        template_sk: initial?.template_sk ?? '',
         catatan_pengaju: initial?.catatan_pengaju ?? '',
         lampiran: null,
     });
+    const isSk = data.jenis_dokumen === 'sk';
 
     function submit(event: React.FormEvent) {
         event.preventDefault();
@@ -91,13 +97,8 @@ export function PengajuanForm({
     return (
         <form onSubmit={submit} className="space-y-4">
             <Card>
-                <CardHeader>
+                <CardHeader className="border-b bg-muted/20">
                     <CardTitle>Data Pengajuan Dokumen</CardTitle>
-                    <CardDescription>
-                        {requiresUnitTujuan
-                            ? 'Pilih unit penerima. Admin Yayasan akan memilih karyawan dan membuat dokumen untuk diperiksa Pimpinan Yayasan.'
-                            : 'Jelaskan dokumen yang dibutuhkan. Admin akan membuat surat resminya dan pimpinan akan memeriksa.'}
-                    </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4 sm:grid-cols-2">
                     {!requiresUnitTujuan && (
@@ -115,8 +116,8 @@ export function PengajuanForm({
                         label="Unit Tujuan"
                         error={errorMessage(errors.tujuan_unit_id)}
                         hint={requiresUnitTujuan
-                            ? 'Dokumen akan diteruskan ke Admin unit ini setelah disetujui Pimpinan Yayasan.'
-                            : 'Pengajuan tetap diteruskan ke Admin unit Anda. Jika suratnya untuk unit lain, pilih tujuan internal di sini.'}
+                            ? 'Diteruskan setelah disetujui.'
+                            : 'Pilih unit internal jika surat ditujukan ke unit lain.'}
                     >
                         <FormSelect
                             value={data.tujuan_unit_id ?? 'external'}
@@ -133,7 +134,6 @@ export function PengajuanForm({
                         <FormField
                             label="Jenis Dokumen"
                             error={errorMessage(errors.jenis_dokumen)}
-                            hint="Pengajuan jenis ini diproses melalui modul dan alur masing-masing."
                         >
                             <FormSelect
                                 value={data.jenis_dokumen}
@@ -144,7 +144,30 @@ export function PengajuanForm({
                         </FormField>
                     )}
 
-                    <FormField label="Klasifikasi" required error={errorMessage(errors.klasifikasi_id)}>
+                    {isSk && (
+                        <FormField
+                            label="Jenis SK"
+                            error={errorMessage(errors.template_sk)}
+                            hint="Menentukan format SK."
+                        >
+                            <FormSelect
+                                value={data.template_sk ?? ''}
+                                onChange={(value) => setData('template_sk', value)}
+                                placeholder="Pilih jenis SK"
+                                options={skTemplates.map((template) => ({
+                                    value: template.value,
+                                    label: template.label,
+                                }))}
+                            />
+                        </FormField>
+                    )}
+
+                    <FormField
+                        label={requiresUnitTujuan ? 'Klasifikasi Arsip' : 'Klasifikasi'}
+                        required
+                        error={errorMessage(errors.klasifikasi_id)}
+                        hint={isSk ? 'Untuk penomoran dan arsip.' : undefined}
+                    >
                         <FormSelect
                             value={data.klasifikasi_id}
                             onChange={(value) => setData('klasifikasi_id', value)}
@@ -182,11 +205,11 @@ export function PengajuanForm({
                             onChange={(event) => setData('lampiran', event.target.files?.[0] ?? null)}
                         />
                         <p className="text-xs text-muted-foreground">
-                            Format: PDF, JPG, PNG, DOC, DOCX, XLS, XLSX. Maks 5 MB.
+                            PDF, JPG, PNG, DOC, DOCX, XLS, XLSX · maks. 5 MB.
                             {existingLampiran && (
                                 <>
                                     {' '}
-                                    Lampiran saat ini:{' '}
+                                    Lampiran: {' '}
                                     <a
                                         href={existingLampiran.url}
                                         target="_blank"
@@ -195,7 +218,7 @@ export function PengajuanForm({
                                     >
                                         {existingLampiran.nama}
                                     </a>
-                                    . Pilih file baru untuk menggantinya.
+                                    . Pilih file baru untuk mengganti.
                                 </>
                             )}
                         </p>
@@ -233,17 +256,17 @@ export function PengajuanForm({
                 </CardContent>
             </Card>
 
-            <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => window.history.back()}>
+            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <Button className="w-full sm:w-auto" type="button" variant="outline" onClick={() => window.history.back()}>
                     Batal
                 </Button>
                 {initial?.status !== 'revisi' && (
-                    <Button type="submit" variant="outline" disabled={processing} onClick={() => { action.current = 'draft'; }}>
+                    <Button className="w-full sm:w-auto" type="submit" variant="outline" disabled={processing} onClick={() => { action.current = 'draft'; }}>
                         {processing && <Loader2 className="animate-spin" />}
                         Simpan Draft
                     </Button>
                 )}
-                <Button type="submit" disabled={processing} onClick={() => { action.current = 'ajukan'; }}>
+                <Button className="w-full sm:w-auto" type="submit" disabled={processing} onClick={() => { action.current = 'ajukan'; }}>
                     {processing && <Loader2 className="animate-spin" />}
                     {initial?.status === 'revisi' ? 'Ajukan Revisi' : submitLabel}
                 </Button>

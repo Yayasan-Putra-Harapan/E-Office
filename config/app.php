@@ -13,7 +13,8 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'E-Office'),
+    'seed_tu_password' => env('SEED_TU_PASSWORD'),
 
     /*
     |--------------------------------------------------------------------------

@@ -14,6 +14,7 @@ export interface AuthUser {
     unit_id: number;
     unit_name: string | null;
     unit_slug: string | null;
+    unit_logo_url: string | null;
 }
 
 export interface NotificationItem {
@@ -105,6 +106,7 @@ export interface DisposisiRow {
     dari: string;
     kepada: string;
     catatan: string;
+    catatan_tindak_lanjut: string | null;
     sifat: Sifat;
     batas_waktu: string | null;
     terlambat: boolean;
@@ -118,6 +120,7 @@ export interface Petugas {
     name: string;
     role: Role;
     jabatan: string | null;
+    unit_name?: string | null;
 }
 
 export type PengajuanStatus =
@@ -162,6 +165,7 @@ export interface PengajuanDetail {
     status: PengajuanStatus;
     status_label: string;
     jenis_dokumen: string;
+    template_sk: string | null;
     catatan_pengaju: string | null;
     catatan_admin: string | null;
     catatan_pemeriksa: string | null;

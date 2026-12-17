@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Models\Pengaturan;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -16,6 +17,9 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        $unitLogo = $user
+            ? Pengaturan::query()->where('unit_id', $user->unit_id)->value('logo')
+            : null;
 
         return [
             ...parent::share($request),
@@ -30,6 +34,7 @@ class HandleInertiaRequests extends Middleware
                     'unit_id' => $user->unit_id,
                     'unit_name' => $user->organizationalUnit?->name,
                     'unit_slug' => $user->organizationalUnit?->slug,
+                    'unit_logo_url' => $unitLogo ? url('/storage/'.$unitLogo) : null,
                 ] : null,
             ],
             'flash' => [

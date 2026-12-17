@@ -43,6 +43,7 @@ class PengajuanSurat extends Model
         'lampiran',
         'status',
         'jenis_dokumen',
+        'template_sk',
         'catatan_pengaju',
         'catatan_admin',
         'catatan_pemeriksa',
@@ -107,7 +108,9 @@ class PengajuanSurat extends Model
             $query = $this->newQueryWithoutScopes()
                 ->where(fn (Builder $builder) => $builder
                     ->where('unit_id', $user->unit_id)
-                    ->orWhereIn('jenis_dokumen', ['sk', 'kontrak_guru']));
+                    ->orWhere(fn (Builder $employmentQuery) => $employmentQuery
+                        ->where('unit_id', OrganizationalUnit::foundationId())
+                        ->whereIn('jenis_dokumen', ['sk', 'kontrak_guru'])));
         }
 
         return parent::resolveRouteBindingQuery($query, $value, $field);

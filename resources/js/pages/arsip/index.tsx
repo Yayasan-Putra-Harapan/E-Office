@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/page-header';
 import { PaginationLinks } from '@/components/pagination';
 import { SearchInput } from '@/components/search-input';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { applyFilter } from '@/lib/filter';
 import type { KlasifikasiOption, Paginated, SharedProps } from '@/types';
@@ -43,6 +43,32 @@ export default function ArsipIndex({ arsip, filters, klasifikasi, jumlahArsip }:
     const isAdmin = auth.user?.role === 'admin';
     const jenis = filters.jenis ?? 'surat_masuk';
     const hasFilter = Boolean(filters.q || filters.klasifikasi_id);
+    const archiveTypes = [
+        {
+            value: 'surat_masuk' as const,
+            label: 'Surat Masuk',
+            description: 'Surat diterima yang sudah selesai ditindaklanjuti.',
+            icon: Inbox,
+        },
+        {
+            value: 'surat_keluar' as const,
+            label: 'Surat Keluar',
+            description: 'Surat resmi yang sudah disahkan.',
+            icon: Send,
+        },
+        {
+            value: 'pengajuan' as const,
+            label: 'Pengajuan',
+            description: 'Pengajuan yang sudah selesai diproses.',
+            icon: ClipboardList,
+        },
+    ];
+    const selectedArchiveType = archiveTypes.find((type) => type.value === jenis) ?? archiveTypes[0];
+    const searchPlaceholder = jenis === 'surat_masuk'
+        ? 'Nomor agenda, perihal, atau asal surat'
+        : jenis === 'surat_keluar'
+          ? 'Nomor surat, perihal, atau tujuan'
+          : 'Nomor pengajuan, perihal, atau pengaju';
 
     function restore(row: ArsipRow) {
         router.patch(`/arsip/${jenis}/${row.id}`, {}, { preserveScroll: true });
@@ -54,66 +80,106 @@ export default function ArsipIndex({ arsip, filters, klasifikasi, jumlahArsip }:
 
             <PageHeader
                 title="Arsip Surat"
-                description="Surat masuk, surat keluar, dan pengajuan yang sudah selesai otomatis tersimpan di sini."
+                description="Temukan kembali dokumen yang sudah selesai diproses. Pilih jenis arsip, lalu gunakan pencarian atau klasifikasi untuk mempersempit hasil."
             />
 
-            <div className="flex flex-wrap gap-2">
-                <Button
-                    variant={jenis === 'surat_masuk' ? 'secondary' : 'outline'}
-                    size="sm"
-                    onClick={() => applyFilter('/arsip', { ...filters, jenis: 'surat_masuk' })}
-                >
-                    <Inbox />
-                    Surat Masuk
-                    <span className="ml-1 text-muted-foreground">{jumlahArsip.surat_masuk}</span>
-                </Button>
-                <Button
-                    variant={jenis === 'surat_keluar' ? 'secondary' : 'outline'}
-                    size="sm"
-                    onClick={() => applyFilter('/arsip', { ...filters, jenis: 'surat_keluar' })}
-                >
-                    <Send />
-                    Surat Keluar
-                    <span className="ml-1 text-muted-foreground">{jumlahArsip.surat_keluar}</span>
-                </Button>
-                <Button
-                    variant={jenis === 'pengajuan' ? 'secondary' : 'outline'}
-                    size="sm"
-                    onClick={() => applyFilter('/arsip', { ...filters, jenis: 'pengajuan' })}
-                >
-                    <ClipboardList />
-                    Pengajuan
-                    <span className="ml-1 text-muted-foreground">{jumlahArsip.pengajuan}</span>
-                </Button>
-            </div>
+            <section aria-labelledby="archive-type-heading" className="space-y-3">
+                <div>
+                    <h2 id="archive-type-heading" className="text-sm font-semibold">Pilih jenis arsip</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">Jumlah menunjukkan total dokumen selesai pada tiap kategori.</p>
+                </div>
+                <div className="grid gap-3 md:grid-cols-3">
+                    {archiveTypes.map((type) => {
+                        const Icon = type.icon;
+                        const active = jenis === type.value;
 
-            <div className="flex flex-wrap items-center gap-2">
-                <SearchInput
-                    value={filters.q ?? ''}
-                    onSubmit={(value) => applyFilter('/arsip', { ...filters, q: value })}
-                    placeholder="Cari nomor, perihal, pihak, pengaju..."
-                />
-                <FilterSelect
-                    value={filters.klasifikasi_id ?? ''}
-                    onChange={(value) => applyFilter('/arsip', { ...filters, klasifikasi_id: value })}
-                    placeholder="Klasifikasi"
-                    options={klasifikasi.map((item) => ({ value: String(item.id), label: `${item.kode} — ${item.nama}` }))}
-                />
-                {hasFilter && (
-                    <Button variant="ghost" size="sm" onClick={() => router.get('/arsip', { jenis })}>
-                        Reset Filter
-                    </Button>
-                )}
-            </div>
+                        return (
+                            <Button
+                                key={type.value}
+                                type="button"
+                                variant="outline"
+                                aria-pressed={active}
+                                onClick={() => applyFilter('/arsip', { jenis: type.value })}
+                                className={`h-auto min-h-20 w-full justify-start gap-3 whitespace-normal rounded-xl px-4 py-3 text-left hover:translate-y-0 ${
+                                    active ? 'border-primary/50 bg-primary/5 ring-1 ring-primary/20' : 'bg-card'
+                                }`}
+                            >
+                                <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${
+                                    active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
+                                }`}>
+                                    <Icon className="size-5" />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="flex items-center justify-between gap-2">
+                                        <span className="font-semibold">{type.label}</span>
+                                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums">
+                                            {jumlahArsip[type.value]}
+                                        </span>
+                                    </span>
+                                    <span className="mt-1 block text-xs font-normal leading-4 text-muted-foreground">
+                                        {type.description}
+                                    </span>
+                                </span>
+                            </Button>
+                        );
+                    })}
+                </div>
+            </section>
+
+            <Card size="sm">
+                <CardContent className="grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_minmax(12rem,16rem)_auto] md:items-end">
+                    <div className="min-w-0 space-y-1.5">
+                        <label htmlFor="archive-search" className="text-sm font-medium">
+                            Cari {selectedArchiveType.label.toLowerCase()}
+                        </label>
+                        <SearchInput
+                            id="archive-search"
+                            value={filters.q ?? ''}
+                            onSubmit={(value) => applyFilter('/arsip', { ...filters, q: value })}
+                            placeholder={searchPlaceholder}
+                            className="relative w-full max-w-none"
+                        />
+                    </div>
+                    <div className="space-y-1.5">
+                        <label htmlFor="archive-classification" className="text-sm font-medium">Klasifikasi</label>
+                        <FilterSelect
+                            id="archive-classification"
+                            value={filters.klasifikasi_id ?? ''}
+                            onChange={(value) => applyFilter('/arsip', { ...filters, klasifikasi_id: value })}
+                            placeholder="Semua klasifikasi"
+                            className="w-full"
+                            options={klasifikasi.map((item) => ({ value: String(item.id), label: `${item.kode} — ${item.nama}` }))}
+                        />
+                    </div>
+                    {hasFilter ? (
+                        <Button variant="outline" onClick={() => applyFilter('/arsip', { jenis })}>
+                            Hapus filter
+                        </Button>
+                    ) : (
+                        <span className="hidden md:block" aria-hidden="true" />
+                    )}
+                </CardContent>
+            </Card>
 
             <Card>
+                <CardHeader className="flex flex-row items-center justify-between gap-4 border-b pb-4">
+                    <div className="space-y-1">
+                        <CardTitle>{selectedArchiveType.label}</CardTitle>
+                        <CardDescription>{selectedArchiveType.description}</CardDescription>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-muted px-3 py-1 text-xs font-medium tabular-nums">
+                        {arsip.total} dokumen
+                    </span>
+                </CardHeader>
                 <CardContent className="p-0">
                     {arsip.data.length === 0 ? (
-                        <div className="p-6">
+                        <div className="p-4 sm:p-6">
                             <EmptyState
                                 icon={Archive}
-                                title="Belum ada arsip"
-                                description="Dokumen akan muncul di sini otomatis setelah prosesnya selesai."
+                                title={hasFilter ? 'Tidak ada dokumen yang cocok' : `Belum ada ${selectedArchiveType.label.toLowerCase()}`}
+                                description={hasFilter
+                                    ? 'Coba ubah kata kunci atau klasifikasi, atau hapus filter untuk melihat semua arsip.'
+                                    : selectedArchiveType.description}
                             />
                         </div>
                     ) : (
@@ -140,6 +206,9 @@ export default function ArsipIndex({ arsip, filters, klasifikasi, jumlahArsip }:
                                             <TableCell className="font-medium">{row.nomor}</TableCell>
                                             <TableCell className="max-w-56">
                                                 <p className="truncate">{row.perihal}</p>
+                                                <p className="mt-1 truncate text-xs text-muted-foreground md:hidden">
+                                                    {row.pihak} · {row.tanggal}
+                                                </p>
                                             </TableCell>
                                             <TableCell className="hidden max-w-40 truncate md:table-cell">
                                                 {row.pihak}
@@ -161,10 +230,10 @@ export default function ArsipIndex({ arsip, filters, klasifikasi, jumlahArsip }:
                                                             variant="ghost"
                                                             size="sm"
                                                             onClick={() => restore(row)}
-                                                            title="Aktifkan kembali surat ini"
+                                                            title="Keluarkan dari arsip"
                                                         >
                                                             <ArchiveRestore />
-                                                            Aktifkan
+                                                            Keluarkan dari arsip
                                                         </Button>
                                                     )}
                                                 </div>
@@ -178,7 +247,7 @@ export default function ArsipIndex({ arsip, filters, klasifikasi, jumlahArsip }:
                 </CardContent>
             </Card>
 
-            <PaginationLinks meta={arsip} />
+            {arsip.total > 0 && <PaginationLinks meta={arsip} />}
         </AppShell>
     );
 }

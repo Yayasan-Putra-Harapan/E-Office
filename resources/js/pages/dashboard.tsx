@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/empty-state';
 import { SifatBadge, StatusBadge } from '@/components/status-badge';
 import { StatCard } from '@/components/stat-card';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { AuthUser, DisposisiRow, SharedProps, SuratKeluarRow, SuratMasukRow } from '@/types';
 
@@ -72,58 +72,40 @@ export default function Dashboard({
     const isPimpinan = role === 'pimpinan';
     const isWaka = role === 'waka_kesiswaan' || role === 'waka_kurikulum';
 
-    const tindakanLabel =
-        role === 'admin'
-            ? 'Pengajuan menunggu dibuat/diproses'
-            : role === 'pimpinan'
-              ? 'Dokumen menunggu pemeriksaan Anda'
-              : isWaka
-                ? 'Dokumen kategori Anda menunggu pemeriksaan'
-              : 'Pengajuan Anda yang perlu revisi';
-
     return (
         <AppShell title="Dashboard">
             <Head title="Dashboard" />
 
-            <section className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950 p-5 text-white shadow-xl shadow-slate-900/10 sm:p-8">
-                <div aria-hidden="true" className="pointer-events-none absolute -top-24 right-8 size-72 rounded-full bg-cyan-400/15 blur-3xl" />
-                <div aria-hidden="true" className="pointer-events-none absolute -right-20 bottom-0 size-56 rounded-full bg-blue-400/10 blur-3xl" />
-                <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-                    <div className="space-y-4">
-                        <div className="flex flex-wrap gap-2">
-                            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-cyan-50">
-                                <Building2 className="size-3.5" />
-                                {user?.unit_name ?? 'Administrasi Surat'}
-                            </span>
+            <section className="rounded-2xl border border-primary/10 bg-gradient-to-br from-card via-card to-primary/5 p-5 shadow-sm sm:p-6">
+                <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+                    <div className="space-y-3">
+                        <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+                            <Building2 className="size-4 text-primary" aria-hidden="true" />
+                            <span>{user?.unit_name ?? 'E-Office'}</span>
                             {user?.role_label && (
-                                <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-white/80">
-                                    {user.role_label}
-                                </span>
+                                <>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{user.role_label}</span>
+                                </>
                             )}
                         </div>
-                        <div className="space-y-2">
-                            <p className="text-xs font-semibold tracking-[0.18em] text-cyan-200 uppercase">
-                                Ruang administrasi digital
-                            </p>
+                        <div className="space-y-1.5">
                             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                                Selamat datang, {user?.name ?? 'Pengguna'}
+                                Halo, {user?.name ?? 'Pengguna'}
                             </h2>
-                            <p className="max-w-2xl text-sm leading-6 text-slate-200/80">
-                                Pantau pengajuan, kelola surat, dan lihat pekerjaan yang perlu ditindaklanjuti dalam satu tempat.
-                            </p>
                         </div>
                     </div>
 
-                    <div className="relative flex flex-wrap gap-2 lg:max-w-xl lg:justify-end">
+                    <div className="flex flex-wrap gap-2 lg:max-w-xl lg:justify-end">
                         {isAdmin && (
                             <>
-                                <Button asChild variant="outline" size="lg" className="h-10 border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
+                                <Button asChild size="sm">
                                     <Link href="/surat-masuk/create">
                                         <Plus />
                                         Catat Surat Masuk
                                     </Link>
                                 </Button>
-                                <Button asChild variant="outline" size="lg" className="h-10 border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
+                                <Button asChild variant="outline" size="sm">
                                     <Link href="/surat-keluar/create">
                                         <Send />
                                         Buat Surat Keluar
@@ -132,14 +114,18 @@ export default function Dashboard({
                             </>
                         )}
                         {(isPimpinan || isWaka) && (
-                            <Button asChild variant="outline" size="lg" className="h-10 border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
+                            <Button asChild size="sm">
                                 <Link href="/pengajuan?tab=periksa">
                                     <ClipboardList />
                                     Periksa Dokumen
                                 </Link>
                             </Button>
                         )}
-                        <Button asChild size="lg" className="h-10 bg-white text-slate-950 hover:bg-cyan-50">
+                        <Button
+                            asChild
+                            size="sm"
+                            variant={isAdmin || isPimpinan || isWaka ? 'outline' : 'default'}
+                        >
                             <Link href="/pengajuan/create">
                                 <FilePlus2 />
                                 Ajukan Dokumen
@@ -149,42 +135,36 @@ export default function Dashboard({
                 </div>
             </section>
 
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+            <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 xl:grid-cols-3">
                 <StatCard
-                    title="Pengajuan Aktif Saya"
+                    title="Pengajuan Aktif"
                     value={stats.pengajuan_saya}
                     icon={FilePlus2}
-                    description="Pengajuan yang masih berjalan"
                 />
                 <StatCard
                     title="Perlu Tindakan"
                     value={stats.pengajuan_perlu_tindakan}
                     icon={ClipboardList}
-                    description={tindakanLabel}
                 />
                 <StatCard
                     title="Surat Masuk"
                     value={stats.surat_masuk}
                     icon={Inbox}
-                    description={`${stats.masuk_bulan_ini} dicatat bulan ini`}
                 />
                 <StatCard
                     title="Surat Keluar"
                     value={stats.surat_keluar}
                     icon={Send}
-                    description={`${stats.keluar_bulan_ini} dibuat bulan ini`}
                 />
                 <StatCard
                     title="Disposisi Menunggu"
                     value={stats.disposisi_pending}
                     icon={FileSignature}
-                    description={`${stats.disposisi_selesai} sudah diselesaikan`}
                 />
                 <StatCard
                     title="Surat Diarsip"
                     value={stats.surat_arsip}
                     icon={Archive}
-                    description={`${stats.surat_diproses} surat sedang diproses`}
                 />
             </div>
 
@@ -192,7 +172,6 @@ export default function Dashboard({
                 <Card className="lg:col-span-2">
                     <CardHeader>
                         <CardTitle>Grafik Surat 6 Bulan Terakhir</CardTitle>
-                        <CardDescription>Perbandingan surat masuk dan surat keluar per bulan.</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <BarChart
@@ -208,7 +187,6 @@ export default function Dashboard({
                 <Card>
                     <CardHeader>
                         <CardTitle>Status Surat Masuk</CardTitle>
-                        <CardDescription>Distribusi status seluruh surat masuk.</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
                         {statusMeta.map((item) => {
@@ -229,7 +207,7 @@ export default function Dashboard({
                                     </div>
                                     <div className="h-2 overflow-hidden rounded-full bg-muted">
                                         <div
-                                            className={`h-full rounded-full ${item.color}`}
+                                            className={`progress-grow h-full rounded-full ${item.color}`}
                                             style={{ width: `${percent}%` }}
                                         />
                                     </div>
@@ -245,7 +223,6 @@ export default function Dashboard({
                     <CardHeader className="flex flex-row items-center justify-between space-y-0">
                         <div>
                             <CardTitle>Disposisi Saya</CardTitle>
-                            <CardDescription>Disposisi yang perlu Anda tindaklanjuti.</CardDescription>
                         </div>
                         <Button asChild variant="outline" size="sm">
                             <Link href="/disposisi">Lihat Semua</Link>
@@ -287,9 +264,6 @@ export default function Dashboard({
                 <CardHeader className="flex flex-row items-center justify-between space-y-0">
                     <div>
                         <CardTitle>Pengajuan Dokumen Terbaru</CardTitle>
-                        <CardDescription>
-                            {isAdmin ? 'Pengajuan terakhir yang masuk.' : 'Pengajuan terbaru yang relevan untuk Anda.'}
-                        </CardDescription>
                     </div>
                     <Button asChild variant="outline" size="sm">
                         <Link href="/pengajuan">Lihat Semua</Link>
@@ -299,8 +273,7 @@ export default function Dashboard({
                     {recentPengajuan.length === 0 ? (
                         <EmptyState
                             icon={FilePlus2}
-                            title="Belum ada pengajuan dokumen"
-                            description="Ajukan dokumen baru untuk memulai alur pembuatan surat."
+                            title="Belum ada pengajuan"
                         />
                     ) : (
                         <Table>
@@ -344,7 +317,6 @@ export default function Dashboard({
                     <CardHeader className="flex flex-row items-center justify-between space-y-0">
                         <div>
                             <CardTitle>Surat Masuk Terbaru</CardTitle>
-                            <CardDescription>5 surat masuk terakhir yang dicatat.</CardDescription>
                         </div>
                         <Button asChild variant="outline" size="sm">
                             <Link href="/surat-masuk">Lihat Semua</Link>
@@ -392,7 +364,6 @@ export default function Dashboard({
                     <CardHeader className="flex flex-row items-center justify-between space-y-0">
                         <div>
                             <CardTitle>Surat Keluar Terbaru</CardTitle>
-                            <CardDescription>5 surat keluar terakhir yang dibuat.</CardDescription>
                         </div>
                         <Button asChild variant="outline" size="sm">
                             <Link href="/surat-keluar">Lihat Semua</Link>

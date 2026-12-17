@@ -26,12 +26,26 @@ class TemplateSuratTest extends TestCase
 
     public function test_template_awal_tersedia(): void
     {
-        $this->assertDatabaseCount('template_surat', 8);
+        $this->assertDatabaseCount('template_surat', 12);
         $this->assertDatabaseHas('template_surat', ['slug' => 'undangan', 'is_active' => true]);
         $this->assertDatabaseHas('template_surat', ['slug' => 'sk-dasar', 'jenis_dokumen' => 'sk']);
+        $this->assertDatabaseHas('template_surat', ['slug' => 'sk-pengangkatan', 'jenis_dokumen' => 'sk']);
+        $this->assertDatabaseHas('template_surat', ['slug' => 'sk-mutasi-penempatan', 'jenis_dokumen' => 'sk']);
+        $this->assertDatabaseHas('template_surat', ['slug' => 'sk-pemberhentian', 'jenis_dokumen' => 'sk']);
+        $this->assertDatabaseHas('template_surat', ['slug' => 'sk-tugas-tambahan', 'jenis_dokumen' => 'sk']);
         $this->assertDatabaseHas('template_surat', ['slug' => 'kontrak-guru-dasar', 'jenis_dokumen' => 'kontrak_guru']);
-        $this->assertCount(1, TemplateSurat::options(true, 'sk'));
+        $this->assertCount(5, TemplateSurat::options(true, 'sk'));
         $this->assertCount(1, TemplateSurat::options(true, 'kontrak_guru'));
+        $this->assertDatabaseHas('klasifikasi_surat', [
+            'kode' => 'KG',
+            'nama' => 'Kontrak Guru',
+            'unit_id' => OrganizationalUnit::foundationId(),
+        ]);
+        $contractTemplate = TemplateSurat::where('slug', 'kontrak-guru-dasar')->value('isi');
+        $this->assertStringContainsString('PIHAK PERTAMA', $contractTemplate);
+        $this->assertStringContainsString('Pasal 2 — Jangka Waktu', $contractTemplate);
+        $this->assertStringContainsString('{tanggal_mulai}', $contractTemplate);
+        $this->assertStringContainsString('{tanggal_berakhir}', $contractTemplate);
         $this->assertStringContainsString(
             '<table><tbody><tr><td>Hari/Tanggal</td><td>:</td><td>{hari_tanggal}</td></tr>',
             TemplateSurat::where('slug', 'undangan')->value('isi'),
@@ -144,6 +158,25 @@ class TemplateSuratTest extends TestCase
 
         $this->actingAs($admin)->delete("/template-surat/{$template->id}")->assertStatus(422);
         $this->assertDatabaseHas('template_surat', ['slug' => 'undangan']);
+    }
+
+    public function test_template_sk_yang_dipakai_pengajuan_tidak_dapat_dihapus(): void
+    {
+        $admin = $this->makeUser(User::ROLE_ADMIN, 'admin.sk-template@test.local');
+        $unit = OrganizationalUnit::where('slug', 'paud')->firstOrFail();
+        $klasifikasi = KlasifikasiSurat::create(['kode' => 'EMP', 'nama' => 'Kepegawaian']);
+
+        $this->actingAs($admin)->post('/sk', [
+            'tujuan_unit_id' => $unit->id,
+            'perihal' => 'Pengangkatan Guru',
+            'template_sk' => 'sk-dasar',
+            'klasifikasi_id' => $klasifikasi->id,
+            'sifat' => 'penting',
+        ])->assertRedirect();
+
+        $template = TemplateSurat::where('slug', 'sk-dasar')->firstOrFail();
+        $this->actingAs($admin)->delete("/template-surat/{$template->id}")->assertStatus(422);
+        $this->assertDatabaseHas('template_surat', ['slug' => 'sk-dasar']);
     }
 
     public function test_surat_keluar_menolak_template_yang_tidak_ada(): void

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\OrganizationalUnit;
+use App\Models\Pengaturan;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -12,7 +14,14 @@ class SessionController extends Controller
 {
     public function create(): Response
     {
-        return Inertia::render('auth/login');
+        $foundationId = OrganizationalUnit::query()->where('slug', 'yayasan')->value('id');
+        $logo = $foundationId
+            ? Pengaturan::query()->where('unit_id', $foundationId)->value('logo')
+            : null;
+
+        return Inertia::render('auth/login', [
+            'foundationLogoUrl' => $logo ? url('/storage/'.$logo) : null,
+        ]);
     }
 
     public function store(Request $request): RedirectResponse

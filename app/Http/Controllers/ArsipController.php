@@ -20,14 +20,12 @@ class ArsipController extends Controller
         abort_unless(in_array($jenis, ['surat_masuk', 'surat_keluar', 'pengajuan'], true), 404);
 
         $filters = ['q' => $request->input('q'), 'jenis' => $jenis, 'klasifikasi_id' => $request->input('klasifikasi_id')];
+        $rules = app(DocumentWorkflowRules::class);
 
         if ($jenis === 'surat_keluar') {
-            $arsip = SuratKeluar::with(['klasifikasi', 'user'])
+            $arsip = $rules->visibleOutgoingLetters($request->user())
+                ->with(['klasifikasi', 'user'])
                 ->whereNotNull('archived_at')
-                ->whereNotIn('jenis_dokumen', [
-                    DocumentWorkflowRules::TYPE_SK,
-                    DocumentWorkflowRules::TYPE_KONTRAK_GURU,
-                ])
                 ->when($request->filled('q'), function ($q) use ($request) {
                     $term = '%'.$request->input('q').'%';
 
@@ -51,7 +49,8 @@ class ArsipController extends Controller
                     'detail_url' => route('surat-keluar.show', $s),
                 ]);
         } elseif ($jenis === 'surat_masuk') {
-            $arsip = SuratMasuk::with(['klasifikasi', 'user'])
+            $arsip = $rules->visibleIncomingLetters($request->user())
+                ->with(['klasifikasi', 'user'])
                 ->whereNotNull('archived_at')
                 ->when($request->filled('q'), function ($q) use ($request) {
                     $term = '%'.$request->input('q').'%';
@@ -76,7 +75,10 @@ class ArsipController extends Controller
                     'detail_url' => route('surat-masuk.show', $s),
                 ]);
         } else {
-            $arsip = PengajuanSurat::with(['klasifikasi', 'pengaju'])
+            $arsip = $rules->visibleRequests($request->user())
+                ->with(['klasifikasi', 'pengaju'])
+                ->when($request->user()->isStaf(), fn ($query) => $query
+                    ->where('pengaju_id', $request->user()->id))
                 ->whereNotNull('archived_at')
                 ->whereNotIn('jenis_dokumen', [
                     DocumentWorkflowRules::TYPE_SK,
@@ -112,17 +114,21 @@ class ArsipController extends Controller
             'filters' => $filters,
             'klasifikasi' => KlasifikasiSurat::orderBy('kode')->get(['id', 'kode', 'nama']),
             'jumlahArsip' => [
-                'surat_masuk' => SuratMasuk::whereNotNull('archived_at')->count(),
-                'surat_keluar' => SuratKeluar::whereNotNull('archived_at')
+                'surat_masuk' => (clone $rules->visibleIncomingLetters($request->user()))
+                    ->whereNotNull('archived_at')
+                    ->count(),
+                'surat_keluar' => (clone $rules->visibleOutgoingLetters($request->user()))
+                    ->whereNotNull('archived_at')
+                    ->count(),
+                'pengajuan' => (clone $rules->visibleRequests($request->user()))
+                    ->when($request->user()->isStaf(), fn ($query) => $query
+                        ->where('pengaju_id', $request->user()->id))
+                    ->whereNotNull('archived_at')
                     ->whereNotIn('jenis_dokumen', [
                         DocumentWorkflowRules::TYPE_SK,
                         DocumentWorkflowRules::TYPE_KONTRAK_GURU,
-                    ])->count(),
-                'pengajuan' => PengajuanSurat::whereNotNull('archived_at')
-                    ->whereNotIn('jenis_dokumen', [
-                        DocumentWorkflowRules::TYPE_SK,
-                        DocumentWorkflowRules::TYPE_KONTRAK_GURU,
-                    ])->count(),
+                    ])
+                    ->count(),
             ],
         ]);
     }
@@ -147,6 +153,16 @@ class ArsipController extends Controller
             ], true),
             403,
             'SK dan Kontrak Guru dikelola melalui modul khusus Yayasan.',
+        );
+        abort_if(
+            $surat instanceof SuratKeluar && $surat->signed_at !== null,
+            422,
+            'Dokumen yang sudah ditandatangani tidak dapat dikeluarkan dari arsip.',
+        );
+        abort_if(
+            $surat instanceof PengajuanSurat && $surat->suratKeluar?->signed_at !== null,
+            422,
+            'Pengajuan dengan dokumen bertanda tangan tidak dapat dikeluarkan dari arsip.',
         );
 
         abort_unless($surat->isArsip(), 422, 'Hanya dokumen yang sudah diarsipkan yang dapat dipulihkan.');

@@ -11,7 +11,7 @@ export default function SuratMasukCreate({ klasifikasi }: { klasifikasi: Klasifi
 
             <PageHeader
                 title="Catat Surat Masuk"
-                description="Isi data surat masuk. Nomor surat dibuat otomatis sama dengan nomor agenda."
+                description="Catat data surat masuk dan unggah scan berkas."
             />
 
             <SuratMasukForm
@@ -19,7 +19,6 @@ export default function SuratMasukCreate({ klasifikasi }: { klasifikasi: Klasifi
                 submitUrl="/surat-masuk"
                 method="post"
                 submitLabel="Simpan Surat"
-                cancelUrl="/surat-masuk"
             />
         </AppShell>
     );

@@ -29,10 +29,10 @@ export function BarChart({ labels, series, className }: BarChartProps) {
                 {labels.map((label, index) => (
                     <div key={`${label}-${index}`} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1.5">
                         <div className="flex h-full w-full items-end justify-center gap-1">
-                            {series.map((s) => (
+                            {series.map((s, seriesIndex) => (
                                 <div
                                     key={s.name}
-                                    className="w-full max-w-3.5 rounded-t-sm"
+                                    className="chart-bar w-full max-w-3.5 rounded-t-sm"
                                     title={`${s.name}: ${s.data[index] ?? 0}`}
                                     style={{
                                         height: `${
@@ -41,6 +41,7 @@ export function BarChart({ labels, series, className }: BarChartProps) {
                                                 : 0
                                         }%`,
                                         background: s.color,
+                                        animationDelay: `${index * 55 + seriesIndex * 35}ms`,
                                     }}
                                 />
                             ))}

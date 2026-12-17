@@ -28,6 +28,8 @@ interface SuratKeluarDetail {
     sifat: string;
     status: string;
     status_label: string;
+    signed_at: string | null;
+    signed_by: string | null;
     workflow_state: string | null;
     workflow_state_label: string | null;
     is_archived: boolean;
@@ -212,6 +214,9 @@ export default function SuratKeluarShow({ surat }: { surat: SuratKeluarDetail })
                                 {surat.penandatangan_nama ?? '-'}
                                 {surat.penandatangan_jabatan ? ` · ${surat.penandatangan_jabatan}` : ''}
                             </InfoRow>
+                            {surat.signed_at && (
+                                <InfoRow label="Disahkan oleh">{surat.signed_by ?? 'Pimpinan'} · {surat.signed_at}</InfoRow>
+                            )}
                         </CardContent>
                     </Card>
 

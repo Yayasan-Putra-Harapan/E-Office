@@ -28,139 +28,216 @@ class EmploymentDocumentWorkflowTest extends TestCase
         ]);
     }
 
-    public function test_sk_is_created_by_foundation_admin_approved_and_forwarded_by_destination_admin(): void
+    private function fakeMdmDirectory(User ...$recipients): void
     {
-        config()->set('services.gevano.url', 'https://karyawan.test');
+        config()->set('services.gevano.url', 'https://mdm.test/api/v1');
         config()->set('services.gevano.token', 'test-token');
+        config()->set('services.gevano.ca_bundle', null);
+
+        $teachers = array_map(
+            fn (User $recipient): array => [
+                'id' => 'mdm-'.$recipient->id,
+                'nip' => 'NIP-'.$recipient->id,
+                'nama' => 'MDM '.$recipient->name,
+                'email' => $recipient->email,
+                'unit_id' => 'mdm-unit-'.$recipient->unit_id,
+                'role' => 'Guru',
+                'is_aktif' => true,
+            ],
+            $recipients,
+        );
+
+        Http::fake([
+            'https://mdm.test/api/v1/karyawan' => Http::response(['data' => []]),
+            'https://mdm.test/api/v1/guru' => Http::response(['data' => $teachers]),
+        ]);
+    }
+
+    public function test_sk_is_signed_by_foundation_leader_and_delivered_to_the_recipient_account(): void
+    {
         $paud = OrganizationalUnit::where('slug', 'paud')->firstOrFail();
         $foundationAdmin = $this->makeUser(User::ROLE_ADMIN, 'admin.yayasan@test.local');
         $foundationLeader = $this->makeUser(User::ROLE_PIMPINAN, 'pimpinan.yayasan@test.local');
-        $paudAdmin = $this->makeUser(User::ROLE_ADMIN, 'admin.paud@test.local', $paud->id);
         $paudStaff = $this->makeUser(User::ROLE_STAF, 'staf.paud@test.local', $paud->id);
-        $foundationClassification = KlasifikasiSurat::create([
-            'kode' => 'EMP',
-            'nama' => 'Kepegawaian',
-            'unit_id' => $foundationAdmin->unit_id,
-        ]);
-        $destinationClassification = KlasifikasiSurat::create([
-            'kode' => 'EMP',
-            'nama' => 'Kepegawaian',
-            'unit_id' => $paud->id,
-        ]);
-        Http::fake([
-            'https://karyawan.test/karyawan' => Http::response([
-                'data' => [[
-                    'id' => 42,
-                    'nip' => 'NIP-42',
-                    'nik' => 'MUST-NOT-BE-STORED',
-                    'nama' => 'Guru Contoh',
-                    'unit_id' => $paud->id,
-                    'role' => 'guru',
-                    'is_aktif' => true,
-                ]],
-            ]),
-        ]);
+        $classification = KlasifikasiSurat::where('unit_id', $foundationAdmin->unit_id)
+            ->where('kode', 'SK')
+            ->firstOrFail();
+        $this->fakeMdmDirectory($paudStaff);
 
         $this->actingAs($paudStaff)->get('/sk')->assertForbidden();
-        $this->actingAs($paudStaff)->get('/kontrak-guru')->assertForbidden();
-
-        $this->actingAs($foundationAdmin)->post('/sk', [
-            'tujuan_unit_id' => $paud->id,
-            'perihal' => 'Pengangkatan Guru',
-            'klasifikasi_id' => $foundationClassification->id,
-            'sifat' => 'penting',
-            'action' => 'ajukan',
-        ])->assertRedirect();
-
-        $pengajuan = PengajuanSurat::firstOrFail();
-        $this->assertSame('sk', $pengajuan->jenis_dokumen);
-        $this->assertSame($foundationAdmin->unit_id, $pengajuan->unit_id);
-        $this->assertSame($paud->id, $pengajuan->tujuan_unit_id);
-        $this->actingAs($paudAdmin)->get("/pengajuan/{$pengajuan->id}")->assertNotFound();
-
-        $this->actingAs($foundationAdmin)->post("/pengajuan/{$pengajuan->id}/dokumen", [
+        $this->actingAs($foundationAdmin)->post('/sk/dokumen', [
             'tanggal_surat' => now()->toDateString(),
-            'tujuan' => 'PAUD',
             'tujuan_unit_id' => $paud->id,
-            'perihal' => $pengajuan->perihal,
-            'template' => 'sk-dasar',
-            'details' => ['tanggal_mulai' => '1 Januari 2027'],
-            'penerima_karyawan_id' => '42',
-            'klasifikasi_id' => $foundationClassification->id,
+            'penerima_user_id' => $paudStaff->id,
+            'perihal' => 'Pengangkatan Guru',
+            'template' => 'sk-pengangkatan',
+            'details' => [
+                'dasar_pertimbangan' => 'Kebutuhan tenaga pendidik',
+                'dasar_hukum' => 'Peraturan yayasan',
+                'jabatan_baru' => 'Guru Kelas',
+                'ketentuan' => 'Melaksanakan tugas sesuai ketentuan.',
+            ],
+            'klasifikasi_id' => $classification->id,
             'sifat' => 'penting',
         ])->assertRedirect();
 
-        $pengajuan->refresh();
-        $suratKeluar = SuratKeluar::findOrFail($pengajuan->surat_keluar_id);
-        $this->assertSame('menunggu_pemeriksaan', $pengajuan->status);
-        $this->assertSame('Guru Contoh', $suratKeluar->tujuan);
-        $this->assertSame($foundationLeader->name, $suratKeluar->penandatangan_nama);
-        $this->assertSame('42', $suratKeluar->penerima_karyawan_id);
-        $this->assertSame('Guru Contoh', $suratKeluar->penerima_nama);
+        $suratKeluar = SuratKeluar::firstOrFail();
+        $pengajuan = PengajuanSurat::where('surat_keluar_id', $suratKeluar->id)->firstOrFail();
+        $this->assertSame($foundationAdmin->unit_id, $suratKeluar->unit_id);
+        $this->assertSame('YYS/SK/001/'.now()->year, $suratKeluar->nomor_surat);
+        $this->assertSame($paudStaff->id, $suratKeluar->penerima_user_id);
         $this->assertSame($paud->id, $suratKeluar->tujuan_unit_id);
-        $this->assertStringNotContainsString('MUST-NOT-BE-STORED', $suratKeluar->isi);
+        $this->assertNull($suratKeluar->signed_at);
+        $this->assertDatabaseMissing('surat_masuk', ['surat_keluar_id' => $suratKeluar->id]);
+        $this->actingAs($paudStaff)->get("/surat-keluar/{$suratKeluar->id}")->assertNotFound();
+        $otherStaff = $this->makeUser(User::ROLE_STAF, 'staff.other@test.local', $paud->id);
+        $this->actingAs($otherStaff)->get("/surat-keluar/{$suratKeluar->id}")->assertNotFound();
 
+        $this->actingAs($foundationAdmin)->post("/surat-keluar/{$suratKeluar->id}/ajukan")->assertRedirect();
         $this->actingAs($foundationLeader)->post("/pengajuan/{$pengajuan->id}/periksa", [
             'keputusan' => 'setujui',
         ])->assertRedirect();
-        $this->actingAs($foundationAdmin)->post("/pengajuan/{$pengajuan->id}/selesai")
-            ->assertRedirect()
-            ->assertSessionHasNoErrors();
+        $this->assertNotNull($suratKeluar->fresh()->signed_at);
 
-        $incoming = SuratMasuk::withoutGlobalScope('organizational_unit')
-            ->where('surat_keluar_id', $suratKeluar->id)
-            ->firstOrFail();
-        $this->assertSame('diterima', $incoming->status);
-        $this->assertNull($suratKeluar->fresh()->archived_at);
-        $this->assertNull($pengajuan->fresh()->archived_at);
-
-        $this->actingAs($paudStaff)->get("/surat-masuk/{$incoming->id}")->assertForbidden();
-        $this->actingAs($paudAdmin)->get("/surat-masuk/{$incoming->id}")
-            ->assertInertia(fn ($page) => $page
-                ->where('surat.can_forward', true)
-                ->where('surat.penerima.nama', 'Guru Contoh'));
-        $this->actingAs($paudAdmin)->post("/surat-masuk/{$incoming->id}/transisi", [
-            'event' => 'teruskan',
-        ])->assertRedirect();
-
-        $this->assertSame('selesai', $incoming->fresh()->status);
-        $this->assertNotNull($incoming->fresh()->archived_at);
-        $this->assertNotNull($suratKeluar->fresh()->archived_at);
+        $suratKeluar->refresh();
+        $this->assertSame($foundationLeader->id, $suratKeluar->signed_by);
+        $this->assertNotNull($suratKeluar->signed_at);
+        $this->assertNotNull($suratKeluar->archived_at);
         $this->assertNotNull($pengajuan->fresh()->archived_at);
-        $this->assertDatabaseHas('document_workflow_histories', [
-            'document_type' => SuratMasuk::class,
-            'document_id' => $incoming->id,
-            'event' => 'teruskan',
-            'actor_id' => $paudAdmin->id,
-        ]);
-
-        $this->assertSame($destinationClassification->id, $incoming->klasifikasi_id);
+        $this->actingAs($paudStaff)->get("/surat-keluar/{$suratKeluar->id}")
+            ->assertInertia(fn ($page) => $page
+                ->where('surat.signed_by', $foundationLeader->name)
+                ->where('surat.is_archived', true));
+        $this->actingAs($paudStaff)->get('/arsip?jenis=surat_keluar')
+            ->assertInertia(fn ($page) => $page->where('arsip.total', 1));
+        $this->assertDatabaseMissing('surat_masuk', ['surat_keluar_id' => $suratKeluar->id]);
     }
 
-    public function test_contract_module_creates_a_separate_foundation_workflow_record(): void
+    public function test_contract_menu_creates_a_contract_draft_directly_for_admin(): void
     {
         $foundationAdmin = $this->makeUser(User::ROLE_ADMIN, 'admin.kontrak@test.local');
         $paud = OrganizationalUnit::where('slug', 'paud')->firstOrFail();
-        $classification = KlasifikasiSurat::create([
-            'kode' => 'EMP',
-            'nama' => 'Kepegawaian',
-            'unit_id' => $foundationAdmin->unit_id,
-        ]);
+        $paudStaff = $this->makeUser(User::ROLE_STAF, 'staff.kontrak@test.local', $paud->id);
+        $classification = KlasifikasiSurat::where('unit_id', $foundationAdmin->unit_id)
+            ->where('kode', 'KG')
+            ->firstOrFail();
+        $this->fakeMdmDirectory($paudStaff);
 
-        $this->actingAs($foundationAdmin)->get('/kontrak-guru/create')->assertOk();
-        $this->actingAs($foundationAdmin)->post('/kontrak-guru', [
+        $this->actingAs($foundationAdmin)->get('/kontrak-guru/create')
+            ->assertInertia(fn ($page) => $page
+                ->component('surat-keluar/create')
+                ->where('documentType', 'kontrak_guru')
+                ->where('submitUrl', '/kontrak-guru/dokumen')
+                ->where('defaults.template', 'kontrak-guru-dasar')
+                ->where('klasifikasi.0.kode', 'KG'));
+        $this->actingAs($foundationAdmin)->post('/kontrak-guru/dokumen', [
+            'tanggal_surat' => now()->toDateString(),
             'tujuan_unit_id' => $paud->id,
+            'penerima_user_id' => $paudStaff->id,
             'perihal' => 'Kontrak Guru Baru',
+            'template' => 'kontrak-guru-dasar',
+            'details' => [
+                'tanggal_mulai' => '2027-01-01',
+                'tanggal_berakhir' => '2027-12-31',
+            ],
             'klasifikasi_id' => $classification->id,
             'sifat' => 'biasa',
-            'action' => 'ajukan',
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
+        $surat = SuratKeluar::firstOrFail();
+        $this->assertSame('Kontrak Guru Baru', $surat->perihal);
+        $this->assertSame('YYS/KG/001/'.now()->year, $surat->nomor_surat);
+        $this->assertSame($paudStaff->id, $surat->penerima_user_id);
+        $this->assertSame('Kontrak Guru', $surat->klasifikasi->nama);
+        $this->assertSame('2027-01-01', $surat->template_data['tanggal_mulai']);
+        $this->assertSame('2027-12-31', $surat->template_data['tanggal_berakhir']);
+        $this->assertStringContainsString('1 Januari 2027', $surat->isi);
+        $this->actingAs($foundationAdmin)->get("/surat-keluar/{$surat->id}/edit")
+            ->assertInertia(fn ($page) => $page
+                ->where('documentType', 'kontrak_guru')
+                ->where('surat.details.tanggal_mulai', '2027-01-01')
+                ->where('surat.details.tanggal_berakhir', '2027-12-31'));
         $this->assertDatabaseHas('pengajuan_surat', [
             'jenis_dokumen' => 'kontrak_guru',
             'unit_id' => $foundationAdmin->unit_id,
             'tujuan_unit_id' => $paud->id,
             'perihal' => 'Kontrak Guru Baru',
+            'klasifikasi_id' => $classification->id,
         ]);
+    }
+
+    public function test_contract_requires_valid_start_and_end_dates_and_uses_selected_recipient(): void
+    {
+        $foundationAdmin = $this->makeUser(User::ROLE_ADMIN, 'admin.contract@test.local');
+        $foundationLeader = $this->makeUser(User::ROLE_PIMPINAN, 'leader.contract@test.local');
+        $paud = OrganizationalUnit::where('slug', 'paud')->firstOrFail();
+        $paudStaff = $this->makeUser(User::ROLE_STAF, 'staff.contract@test.local', $paud->id);
+        $classification = KlasifikasiSurat::where('unit_id', $foundationAdmin->unit_id)
+            ->where('kode', 'KG')
+            ->firstOrFail();
+        $this->fakeMdmDirectory($paudStaff);
+
+        $documentData = [
+            'tanggal_surat' => now()->toDateString(),
+            'tujuan_unit_id' => $paud->id,
+            'penerima_user_id' => $paudStaff->id,
+            'perihal' => 'Kontrak Guru Baru',
+            'template' => 'kontrak-guru-dasar',
+            'details' => [
+                'ketentuan' => 'Melaksanakan tugas sesuai ketentuan.',
+            ],
+            'klasifikasi_id' => $classification->id,
+            'sifat' => 'biasa',
+        ];
+
+        $this->actingAs($foundationAdmin)->post('/kontrak-guru/dokumen', $documentData)
+            ->assertSessionHasErrors(['details.tanggal_mulai', 'details.tanggal_berakhir']);
+
+        $documentData['details']['tanggal_mulai'] = '2027-01-01';
+        $documentData['details']['tanggal_berakhir'] = '2027-12-31';
+        $this->actingAs($foundationAdmin)->post('/kontrak-guru/dokumen', $documentData)
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $surat = SuratKeluar::firstOrFail();
+        $pengajuan = PengajuanSurat::firstOrFail();
+        $this->assertSame($paudStaff->id, $surat->penerima_user_id);
+        $this->assertSame('Kontrak Guru', $surat->klasifikasi->nama);
+        $this->assertStringContainsString('1 Januari 2027', $surat->isi);
+        $this->assertStringContainsString('31 Desember 2027', $surat->isi);
+
+        $this->actingAs($foundationAdmin)->post("/surat-keluar/{$surat->id}/ajukan")->assertRedirect();
+        $this->actingAs($foundationLeader)->post("/pengajuan/{$pengajuan->id}/periksa", [
+            'keputusan' => 'setujui',
+        ])->assertRedirect();
+
+        $this->actingAs($foundationAdmin)
+            ->get("/surat-keluar/{$surat->id}/cetak")
+            ->assertOk()
+            ->assertSee('PIHAK PERTAMA')
+            ->assertSee('PIHAK KEDUA')
+            ->assertSee('MDM '.$paudStaff->name)
+            ->assertDontSee('Kepada Yth.')
+            ->assertDontSee('Dengan hormat');
+
+        $this->actingAs($foundationAdmin)->get('/arsip?jenis=surat_keluar')
+            ->assertInertia(fn ($page) => $page
+                ->where('arsip.total', 1)
+                ->where('arsip.data.0.klasifikasi', 'Kontrak Guru'));
+    }
+
+    public function test_employment_document_index_uses_the_correct_routes_for_navigation_and_creation(): void
+    {
+        $foundationAdmin = $this->makeUser(User::ROLE_ADMIN, 'admin.employment-index@test.local');
+
+        $this->actingAs($foundationAdmin)->get('/sk')
+            ->assertInertia(fn ($page) => $page
+                ->where('indexUrl', '/sk')
+                ->where('createUrl', '/sk/create'));
+
+        $this->actingAs($foundationAdmin)->get('/kontrak-guru')
+            ->assertInertia(fn ($page) => $page
+                ->where('indexUrl', '/kontrak-guru')
+                ->where('createUrl', '/kontrak-guru/create'));
     }
 }

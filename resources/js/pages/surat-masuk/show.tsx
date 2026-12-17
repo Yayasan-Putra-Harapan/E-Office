@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { errorMessage } from '@/lib/errors';
@@ -30,6 +29,7 @@ interface SuratMasukDetail {
     status_label: string;
     is_archived: boolean;
     is_employment_delivery: boolean;
+    can_transition: boolean;
     can_forward: boolean;
     penerima: { nama: string | null; nip: string | null; role: string | null } | null;
     lampiran: { url: string; nama: string } | null;
@@ -41,6 +41,7 @@ interface SuratMasukDetail {
         dari: string;
         kepada: string;
         catatan: string;
+        catatan_tindak_lanjut: string | null;
         sifat: string;
         batas_waktu: string | null;
         status: string;
@@ -118,7 +119,7 @@ function DisposisiDialog({
                             placeholder="Pilih petugas"
                             options={petugas.map((item) => ({
                                 value: String(item.id),
-                                label: `${item.name}${item.jabatan ? ` — ${item.jabatan}` : ''}`,
+                                label: `${item.unit_name ? `${item.unit_name} — ` : ''}${item.name}${item.jabatan ? ` — ${item.jabatan}` : ''}`,
                             }))}
                         />
                     </FormField>
@@ -294,6 +295,11 @@ export default function SuratMasukShow({ surat, petugas, canDisposisi }: SuratMa
                                             </div>
                                         </div>
                                         <p className="mt-2 text-sm text-muted-foreground">{item.catatan}</p>
+                                        {item.catatan_tindak_lanjut && (
+                                            <p className="mt-2 rounded-md bg-muted/50 p-3 text-sm">
+                                                Tindak lanjut: {item.catatan_tindak_lanjut}
+                                            </p>
+                                        )}
                                         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                                             <span>{item.created_at}</span>
                                             <span>Batas: {item.batas_waktu ?? '-'}</span>
@@ -321,13 +327,13 @@ export default function SuratMasukShow({ surat, petugas, canDisposisi }: SuratMa
                                     Teruskan kepada Penerima
                                 </Button>
                             )}
-                            {isAdmin && !surat.is_archived && surat.status === 'diterima' && (
+                            {surat.can_transition && surat.status === 'diterima' && (
                                 <Button className="w-full" disabled={processing} onClick={() => transition('proses')}>
                                     {processing && <Loader2 className="animate-spin" />}
                                     Mulai Tindak Lanjut
                                 </Button>
                             )}
-                            {isAdmin && !surat.is_archived && surat.status === 'diproses' && (
+                            {surat.can_transition && surat.status === 'diproses' && (
                                 <Button className="w-full" disabled={processing} onClick={() => transition('selesai_buat')}>
                                     {processing && <Loader2 className="animate-spin" />}
                                     Tandai Selesai & Arsipkan

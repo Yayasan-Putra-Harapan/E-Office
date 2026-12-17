@@ -33,21 +33,10 @@ interface PengajuanShowProps {
     klasifikasi: KlasifikasiOption[];
     unitTujuan: { id: number; name: string }[];
     templates: SuratTemplate[];
+    penerimaOptions: { id: number; name: string; unit_id: number; jabatan: string | null; unit_name: string | null }[];
     signatory: { nama: string; jabatan: string; nip: string | null };
     can: PengajuanPermissions;
     role: 'admin' | 'pimpinan' | 'staf' | 'waka_kesiswaan' | 'waka_kurikulum';
-}
-
-interface KaryawanOption {
-    id: string;
-    nama: string;
-    nip: string | null;
-    unit_id: string;
-    role: string | null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -64,6 +53,7 @@ function ProcessDocumentDialog({
     klasifikasi,
     unitTujuan,
     templates,
+    penerimaOptions,
     signatory,
     onOpenChange,
 }: {
@@ -71,11 +61,14 @@ function ProcessDocumentDialog({
     klasifikasi: KlasifikasiOption[];
     unitTujuan: { id: number; name: string }[];
     templates: SuratTemplate[];
+    penerimaOptions: { id: number; name: string; unit_id: number; jabatan: string | null; unit_name: string | null }[];
     signatory: { nama: string; jabatan: string; nip: string | null };
     onOpenChange: (open: boolean) => void;
 }) {
     const isEmploymentDocument = pengajuan.jenis_dokumen !== 'surat';
-    const defaultTemplate = templates[0]?.value ?? 'umum';
+    const defaultTemplate = templates.find((template) => template.value === pengajuan.template_sk)?.value
+        ?? templates[0]?.value
+        ?? 'umum';
     const defaultTargetUnit = unitTujuan.some((unit) => unit.id === pengajuan.unit_id)
         ? String(pengajuan.unit_id)
         : 'external';
@@ -91,7 +84,7 @@ function ProcessDocumentDialog({
         jumlah_lampiran: '',
         template: defaultTemplate,
         details: {} as Record<string, string>,
-        penerima_karyawan_id: '',
+        penerima_user_id: '',
         klasifikasi_id: String(pengajuan.klasifikasi?.id ?? ''),
         sifat: pengajuan.sifat,
         catatan_admin: '',
@@ -100,69 +93,6 @@ function ProcessDocumentDialog({
         tembusan: '',
         lampiran: null as File | null,
     });
-    const [employees, setEmployees] = useState<KaryawanOption[]>([]);
-    const [employeeError, setEmployeeError] = useState<string | null>(null);
-    const [loadingEmployees, setLoadingEmployees] = useState(false);
-
-    useEffect(() => {
-        if (!isEmploymentDocument) {
-            return;
-        }
-
-        let mounted = true;
-        setLoadingEmployees(true);
-        fetch('/karyawan', { headers: { Accept: 'application/json' } })
-            .then(async (response) => {
-                if (!response.ok) {
-                    throw new Error(`Layanan karyawan gagal merespons (${response.status}).`);
-                }
-
-                const payload: unknown = await response.json();
-                if (!isRecord(payload) || !Array.isArray(payload.data)) {
-                    throw new Error('Format data karyawan tidak sesuai.');
-                }
-
-                return payload.data.flatMap((item): KaryawanOption[] => {
-                    if (
-                        !isRecord(item)
-                        || typeof item.id !== 'string'
-                        || typeof item.nama !== 'string'
-                        || typeof item.unit_id !== 'string'
-                    ) {
-                        return [];
-                    }
-
-                    return [{
-                        id: item.id,
-                        nama: item.nama,
-                        nip: typeof item.nip === 'string' ? item.nip : null,
-                        unit_id: item.unit_id,
-                        role: typeof item.role === 'string' ? item.role : null,
-                    }];
-                });
-            })
-            .then((items) => {
-                if (mounted) {
-                    setEmployees(items);
-                    setEmployeeError(null);
-                }
-            })
-            .catch((error: unknown) => {
-                if (mounted) {
-                    setEmployeeError(error instanceof Error ? error.message : 'Data karyawan gagal dimuat.');
-                }
-            })
-            .finally(() => {
-                if (mounted) {
-                    setLoadingEmployees(false);
-                }
-            });
-
-        return () => {
-            mounted = false;
-        };
-    }, [isEmploymentDocument]);
-
     useEffect(() => {
         if (wasSuccessful) {
             onOpenChange(false);
@@ -170,9 +100,9 @@ function ProcessDocumentDialog({
     }, [wasSuccessful, onOpenChange]);
 
     const selectedTemplate = templates.find((template) => template.value === data.template) ?? templates[0];
-    const selectedEmployee = employees.find((employee) => employee.id === data.penerima_karyawan_id);
+    const selectedRecipient = penerimaOptions.find((recipient) => String(recipient.id) === data.penerima_user_id);
     const destinationUnit = unitTujuan.find((unit) => String(unit.id) === data.tujuan_unit_id);
-    const availableEmployees = employees.filter((employee) => employee.unit_id === data.tujuan_unit_id);
+    const availableRecipients = penerimaOptions.filter((recipient) => String(recipient.unit_id) === data.tujuan_unit_id);
     const templateFields = getTemplateFields(selectedTemplate);
     const preview = buildTemplateBody(
         data.template,
@@ -182,9 +112,10 @@ function ProcessDocumentDialog({
             tanggal: formatTanggalIndo(data.tanggal_surat),
             tempat: data.tempat_surat,
             ...data.details,
-            penerima: selectedEmployee?.nama ?? '',
-            nip: selectedEmployee?.nip ?? '',
-            jabatan: selectedEmployee?.role ?? '',
+            tanggal_mulai: formatTanggalIndo(data.details.tanggal_mulai ?? ''),
+            tanggal_berakhir: formatTanggalIndo(data.details.tanggal_berakhir ?? ''),
+            penerima: selectedRecipient?.name ?? '',
+            jabatan: selectedRecipient?.jabatan ?? '',
             unit_tujuan: destinationUnit?.name ?? '',
         },
         templates,
@@ -216,7 +147,7 @@ function ProcessDocumentDialog({
                     <DialogTitle>{isEmploymentDocument ? 'Buat Dokumen Yayasan' : 'Buat Dokumen Surat Keluar'}</DialogTitle>
                     <DialogDescription>
                         {isEmploymentDocument
-                            ? 'Pilih karyawan aktif dari unit tujuan. Dokumen akan diperiksa Pimpinan Yayasan, lalu dikirim kepada Admin unit tujuan untuk diteruskan.'
+                            ? 'Pilih akun Guru/Staf penerima. Ketua Yayasan memeriksa dan menandatangani dokumen; salinan resmi akan langsung masuk ke akun penerima.'
                             : 'Lengkapi data surat. Dokumen akan dikirim kepada pemeriksa yang berwenang berdasarkan jenis dan klasifikasinya.'}
                     </DialogDescription>
                 </DialogHeader>
@@ -276,7 +207,7 @@ function ProcessDocumentDialog({
                         label="Unit Tujuan"
                         error={errorMessage(errors.tujuan_unit_id)}
                         hint={isEmploymentDocument
-                            ? 'Admin unit ini akan menerima dokumen setelah persetujuan Pimpinan Yayasan.'
+                            ? 'Pilih unit Guru/Staf penerima; salinan resmi akan dikirim langsung ke akun yang dipilih.'
                             : 'Surat akan otomatis tercatat sebagai Surat Masuk unit tujuan setelah seluruh persetujuan selesai.'}
                     >
                         <FormSelect
@@ -284,7 +215,7 @@ function ProcessDocumentDialog({
                             onChange={(value) => {
                                 setData('tujuan_unit_id', value);
                                 if (isEmploymentDocument) {
-                                    setData('penerima_karyawan_id', '');
+                                    setData('penerima_user_id', '');
                                 }
                             }}
                             placeholder="Pilih unit tujuan"
@@ -297,30 +228,55 @@ function ProcessDocumentDialog({
 
                     {isEmploymentDocument && (
                         <FormField
-                            label="Penerima / Karyawan"
-                            error={errorMessage(errors.penerima_karyawan_id) || employeeError || undefined}
-                            hint="Hanya ID, nama, NIP, dan jabatan yang diperlukan untuk dokumen yang disimpan."
+                            label="Akun Guru/Staf Penerima"
+                            required
+                            error={errorMessage(errors.penerima_user_id)}
+                            hint="Data penerima diambil dari MDM dan harus cocok dengan email akun lokal. Salinan resmi akan tersedia di akun tersebut setelah Ketua Yayasan mengesahkan."
                         >
                             <FormSelect
-                                value={data.penerima_karyawan_id}
+                                value={data.penerima_user_id}
                                 onChange={(value) => {
-                                    const employee = employees.find((item) => item.id === value);
-                                    setData('penerima_karyawan_id', value);
-                                    setData('tujuan', employee?.nama ?? '');
+                                    const recipient = availableRecipients.find((item) => String(item.id) === value);
+                                    setData('penerima_user_id', value);
+                                    setData('tujuan', recipient?.name ?? '');
                                 }}
-                                placeholder={loadingEmployees ? 'Memuat data karyawan...' : 'Pilih karyawan aktif'}
-                                disabled={loadingEmployees || !data.tujuan_unit_id || data.tujuan_unit_id === 'external'}
-                                options={availableEmployees.map((employee) => ({
-                                    value: employee.id,
-                                    label: `${employee.nama}${employee.nip ? ` — ${employee.nip}` : ''}${employee.role ? ` (${employee.role})` : ''}`,
+                                placeholder="Pilih akun Guru/Staf"
+                                disabled={!data.tujuan_unit_id || data.tujuan_unit_id === 'external'}
+                                options={availableRecipients.map((recipient) => ({
+                                    value: String(recipient.id),
+                                    label: recipient.name,
                                 }))}
                             />
-                            {employeeError && <p className="text-sm text-destructive">{employeeError}</p>}
-                            {!employeeError && !loadingEmployees && data.tujuan_unit_id && availableEmployees.length === 0 && (
-                                <p className="text-sm text-muted-foreground">Tidak ada karyawan aktif untuk unit tujuan ini.</p>
-                            )}
+                            {!data.tujuan_unit_id || data.tujuan_unit_id === 'external' ? null : availableRecipients.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">Belum ada akun Guru/Staf pada unit ini.</p>
+                            ) : null}
                         </FormField>
                     )}
+
+                    {isEmploymentDocument && templateFields.includes('tanggal_mulai') && (
+                        <p className="text-xs text-muted-foreground sm:col-span-2">
+                            Untuk Kontrak Guru, tanggal mulai dan akhir masa berlaku wajib diisi.
+                        </p>
+                    )}
+
+                    {templateFields.map((key) => (
+                        <FormField
+                            key={key}
+                            label={humanizeTemplateField(key)}
+                            htmlFor={`detail_${key}`}
+                            required={pengajuan.jenis_dokumen === 'kontrak_guru' && ['tanggal_mulai', 'tanggal_berakhir'].includes(key)}
+                            error={errorMessage(errors[`details.${key}`])}
+                        >
+                            <Input
+                                id={`detail_${key}`}
+                                type={pengajuan.jenis_dokumen === 'kontrak_guru' && ['tanggal_mulai', 'tanggal_berakhir'].includes(key) ? 'date' : 'text'}
+                                value={data.details[key] ?? ''}
+                                onChange={(event) => setDetail(key, event.target.value)}
+                                placeholder={humanizeTemplateField(key)}
+                                required={pengajuan.jenis_dokumen === 'kontrak_guru' && ['tanggal_mulai', 'tanggal_berakhir'].includes(key)}
+                            />
+                        </FormField>
+                    ))}
 
                     <FormField label="Perihal" htmlFor="perihal" required error={errorMessage(errors.perihal)} className="space-y-1.5 sm:col-span-2">
                         <Input
@@ -368,22 +324,6 @@ function ProcessDocumentDialog({
                             ]}
                         />
                     </FormField>
-
-                    {templateFields.map((key) => (
-                        <FormField
-                            key={key}
-                            label={humanizeTemplateField(key)}
-                            htmlFor={`detail_${key}`}
-                            error={errorMessage(errors[`details.${key}`])}
-                        >
-                            <Input
-                                id={`detail_${key}`}
-                                value={data.details[key] ?? ''}
-                                onChange={(event) => setDetail(key, event.target.value)}
-                                placeholder={humanizeTemplateField(key)}
-                            />
-                        </FormField>
-                    ))}
 
                     <FormField
                         label="Pratinjau Isi Surat"
@@ -478,7 +418,7 @@ function ProcessDocumentDialog({
     );
 }
 
-export default function PengajuanShow({ pengajuan, klasifikasi, unitTujuan, templates, signatory, can, role }: PengajuanShowProps) {
+export default function PengajuanShow({ pengajuan, klasifikasi, unitTujuan, templates, penerimaOptions, signatory, can, role }: PengajuanShowProps) {
     const [showDelete, setShowDelete] = useState(false);
     const [showProcess, setShowProcess] = useState(false);
     const [showReview, setShowReview] = useState(can.review);
@@ -574,11 +514,18 @@ export default function PengajuanShow({ pengajuan, klasifikasi, unitTujuan, temp
                                     ? 'Surat Keputusan (SK)'
                                     : pengajuan.jenis_dokumen === 'kontrak_guru' ? 'Kontrak Guru' : 'Surat Umum'}
                             </InfoRow>
-                            <InfoRow label="Klasifikasi">
+                            <InfoRow label={pengajuan.jenis_dokumen === 'surat' ? 'Klasifikasi' : 'Klasifikasi Arsip'}>
                                 {pengajuan.klasifikasi
                                     ? `${pengajuan.klasifikasi.kode} — ${pengajuan.klasifikasi.nama}`
                                     : '-'}
                             </InfoRow>
+                            {pengajuan.jenis_dokumen === 'sk' && (
+                                <InfoRow label="Jenis SK">
+                                    {templates.find((template) => template.value === pengajuan.template_sk)?.label
+                                        ?? pengajuan.template_sk
+                                        ?? '-'}
+                                </InfoRow>
+                            )}
                             <InfoRow label="Pengaju">
                                 {pengajuan.pengaju.name}
                                 {pengajuan.pengaju.jabatan ? ` · ${pengajuan.pengaju.jabatan}` : ''}
@@ -826,6 +773,7 @@ export default function PengajuanShow({ pengajuan, klasifikasi, unitTujuan, temp
                         klasifikasi={klasifikasi}
                         unitTujuan={unitTujuan}
                         templates={templates}
+                        penerimaOptions={penerimaOptions}
                         signatory={signatory}
                         onOpenChange={setShowProcess}
                     />

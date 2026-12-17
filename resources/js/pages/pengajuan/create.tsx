@@ -3,16 +3,19 @@ import { AppShell } from '@/components/app-shell';
 import { PageHeader } from '@/components/page-header';
 import { PengajuanForm } from '@/components/forms/pengajuan-form';
 import { Button } from '@/components/ui/button';
+import type { SuratTemplate } from '@/lib/surat-templates';
 import type { KlasifikasiOption } from '@/types';
 
 export default function PengajuanCreate({
     klasifikasi,
+    skTemplates,
     jenisDokumen,
     unitTujuan,
     jenisDokumenDefault,
     requiresUnitTujuan,
 }: {
     klasifikasi: KlasifikasiOption[];
+    skTemplates: SuratTemplate[];
     jenisDokumen: { value: string; label: string }[];
     unitTujuan: { id: number; name: string }[];
     jenisDokumenDefault: string;
@@ -27,8 +30,8 @@ export default function PengajuanCreate({
             <PageHeader
                 title={requiresUnitTujuan ? `Buat ${documentLabel}` : 'Ajukan Dokumen'}
                 description={requiresUnitTujuan
-                    ? 'Catat kebutuhan dokumen untuk unit tujuan. Admin Yayasan akan menyusun dokumen dan mengirimkannya untuk persetujuan.'
-                    : 'Isi kebutuhan dokumen. Pengajuan akan diproses admin lalu diperiksa pimpinan.'}
+                    ? 'Pilih unit tujuan dan jelaskan dokumen yang diperlukan.'
+                    : 'Ajukan dokumen untuk diproses sesuai alur persetujuan.'}
             >
                 <Button asChild variant="outline" size="sm">
                     <Link href={requiresUnitTujuan ? `/${jenisDokumenDefault === 'sk' ? 'sk' : 'kontrak-guru'}` : '/pengajuan'}>Kembali</Link>
@@ -37,9 +40,13 @@ export default function PengajuanCreate({
 
             <PengajuanForm
                 klasifikasi={klasifikasi}
+                skTemplates={skTemplates}
                 jenisDokumen={jenisDokumen}
                 unitTujuan={unitTujuan}
-                initial={{ jenis_dokumen: jenisDokumenDefault }}
+                initial={{
+                    jenis_dokumen: jenisDokumenDefault,
+                    klasifikasi_id: jenisDokumenDefault === 'kontrak_guru' ? String(klasifikasi[0]?.id ?? '') : '',
+                }}
                 requiresUnitTujuan={requiresUnitTujuan}
                 submitUrl={requiresUnitTujuan ? `/${jenisDokumenDefault === 'sk' ? 'sk' : 'kontrak-guru'}` : '/pengajuan'}
                 method="post"
