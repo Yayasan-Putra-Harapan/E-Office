@@ -141,7 +141,7 @@ export function AppSidebar() {
                     <div className="grid flex-1 leading-tight group-data-[collapsible=icon]:hidden">
                         <span className="truncate text-sm font-semibold">E-Office</span>
                         <span className="truncate text-xs text-white/65">
-                            {props.auth.user?.unit_name ?? 'Yayasan Putra Harapan Banyumas'}
+                            {props.auth.user?.unit_name ?? 'Yayasan Putra Harapan Purwokerto'}
                         </span>
                     </div>
                 </Link>
@@ -253,7 +253,7 @@ export function AppSidebar() {
 
             <SidebarFooter>
                 <p className="px-2 py-1.5 text-xs text-white/65 group-data-[collapsible=icon]:hidden">
-                    E-Office · Yayasan Putra Harapan Banyumas
+                    E-Office · Yayasan Putra Harapan Purwokerto
                 </p>
             </SidebarFooter>
 

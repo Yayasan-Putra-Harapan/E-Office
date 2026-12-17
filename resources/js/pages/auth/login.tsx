@@ -62,7 +62,7 @@ export default function Login({ email: initialEmail, foundationLogoUrl }: LoginP
                             <FoundationLogo logoUrl={foundationLogoUrl} className="size-12" />
                             <div>
                                 <p className="text-sm font-semibold">E-Office</p>
-                                <p className="text-xs text-blue-100/70">Yayasan Putra Harapan Banyumas</p>
+                                <p className="text-xs text-blue-100/70">Yayasan Putra Harapan Purwokerto</p>
                             </div>
                         </div>
 
@@ -75,7 +75,7 @@ export default function Login({ email: initialEmail, foundationLogoUrl }: LoginP
                                 Sistem <span className="text-cyan-300">Administrasi Digital</span>
                             </h2>
                             <p className="mt-4 max-w-md text-justify text-sm leading-5 text-slate-200/75 sm:text-base sm:leading-7">
-                               E-Office merupakan aplikasi administrasi digital Yayasan Putra Harapan Banyumas untuk mengelola surat, pengajuan dokumen, persetujuan, disposisi, dan pengarsipan sesuai hak akses pengguna.
+                               E-Office merupakan aplikasi administrasi digital Yayasan Putra Harapan Purwokerto untuk mengelola surat, pengajuan dokumen, persetujuan, disposisi, dan pengarsipan sesuai hak akses pengguna.
                             </p>
 
                             <div className="mt-8 hidden max-w-md rounded-2xl border border-white/15 bg-white/10 p-5 shadow-xl shadow-slate-950/15 backdrop-blur-sm lg:block">
@@ -118,7 +118,7 @@ export default function Login({ email: initialEmail, foundationLogoUrl }: LoginP
                         </div>
 
                         <p className="relative hidden text-xs text-blue-100/55 lg:block">
-                            Yayasan Putra Harapan Banyumas
+                            Yayasan Putra Harapan Purwokerto
                         </p>
                     </aside>
 
